@@ -20,8 +20,11 @@ const RESUME_AFTER_TOUCH_MS = 8000;
  * It also stops while the rail is off screen or the tab is in the background, so a long
  * homepage is not running a dozen timers and smooth-scrolls nobody can see, and it does
  * nothing at all for a visitor who asked for reduced motion.
+ *
+ * `stopped`, when given, ends the movement for good once it is set: a product card's picture
+ * strip is also its option picker, so after a shopper has chosen an option it must stay on it.
  */
-export function useAutoRotate<T extends HTMLElement>(count: number, intervalMs = ROTATE_MS) {
+export function useAutoRotate<T extends HTMLElement>(count: number, intervalMs = ROTATE_MS, stopped?: { readonly current: boolean }) {
   const rail = useRef<T>(null);
   // Held in a ref rather than state: these change on every pointer move and hover, and
   // none of them should cost the catalogue a re-render.
@@ -63,7 +66,7 @@ export function useAutoRotate<T extends HTMLElement>(count: number, intervalMs =
     element.addEventListener("focusout", blur);
 
     const step = () => {
-      if (hovering.current || document.hidden || !onScreen()) return;
+      if (stopped?.current || hovering.current || document.hidden || !onScreen()) return;
       if (Date.now() < holdUntil.current) return;
       const card = element.firstElementChild as HTMLElement | null;
       const gap = Number.parseFloat(getComputedStyle(element).columnGap || "0") || 0;
@@ -85,7 +88,7 @@ export function useAutoRotate<T extends HTMLElement>(count: number, intervalMs =
       element.removeEventListener("focusin", enter);
       element.removeEventListener("focusout", blur);
     };
-  }, [count, intervalMs]);
+  }, [count, intervalMs, stopped]);
 
   return rail;
 }

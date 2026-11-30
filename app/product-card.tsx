@@ -9,6 +9,7 @@ import { PrescriptionAddButton } from "./prescription-add-button";
 import { VariantPicker } from "./variant-picker";
 import { announceCartAdded } from "./cart-toast";
 import { trackAddToCart } from "@/lib/meta-pixel";
+import { useAutoRotate } from "./use-auto-rotate";
 import { PRODUCT_CARD_IMAGE_SIZES, productImageSources } from "@/lib/product-image";
 
 export type ProductCardProduct = {
@@ -79,7 +80,12 @@ export function ProductCard({
   const shown = options ? options.find((variant) => variant.id === chosenId) ?? options[0] : product;
   const name = groupName ?? product.name;
   const router = useRouter();
-  const rail = useRef<HTMLDivElement>(null);
+  // A card with options slides through their pictures on its own, so a shopper sees the other colours
+  // or sizes without swiping. The cards are staggered (2.4 to 3 seconds) so a row does not move in step,
+  // and a card stops for good once the shopper picks an option or touches its pictures: what is on
+  // screen is what Add puts in the basket, so it must not slide away from their choice.
+  const stopSliding = useRef(false);
+  const rail = useAutoRotate<HTMLDivElement>(options ? options.length : 0, 2400 + (product.id % 7) * 100, stopSliding);
   // Where a press started, so a tap on the picture can open the product while a swipe
   // across it only changes the option. Taking the image out of the link was what made
   // the card swipeable; this puts the tap back without making every swipe a navigation.
@@ -148,6 +154,7 @@ export function ProductCard({
   const settling = useRef(false);
   const choose = useCallback((id: number) => {
     if (!options) return;
+    stopSliding.current = true;
     setChosenId(id);
     const index = options.findIndex((variant) => variant.id === id);
     const element = rail.current;
@@ -155,7 +162,7 @@ export function ProductCard({
     settling.current = true;
     element.scrollTo({ left: index * element.clientWidth, behavior: "smooth" });
     window.setTimeout(() => { settling.current = false; }, 400);
-  }, [options]);
+  }, [options, rail]);
   useEffect(() => {
     const element = rail.current;
     if (!element || !options) return;
@@ -167,7 +174,7 @@ export function ProductCard({
     };
     element.addEventListener("scroll", onScroll, { passive: true });
     return () => element.removeEventListener("scroll", onScroll);
-  }, [options]);
+  }, [options, rail]);
   const regularPrice = Number(shown.price),
     discountPrice =
       shown.discountPrice === null ? null : Number(shown.discountPrice),
@@ -217,6 +224,7 @@ export function ProductCard({
               className="variant-image-rail"
               ref={rail}
               onPointerDown={(event) => {
+                stopSliding.current = true;
                 pressedAt.current = { x: event.clientX, y: event.clientY };
               }}
               onPointerUp={(event) => {
