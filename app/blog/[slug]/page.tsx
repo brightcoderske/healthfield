@@ -9,8 +9,9 @@ import { PublicFooter, type PublicContact } from "@/app/public-footer";
 import { getSession } from "@/lib/auth";
 import { ArrowLeft, MessageCircle } from "lucide-react";
 import { richTextBlocks } from "@/lib/rich-text-content";
+import { articleStructuredData, serialiseStructuredData } from "@/lib/article-structured-data";
 
-type Post = { title:string; excerpt:string; content:string; imageUrl:string|null; metaTitle:string|null; metaDescription:string|null; publishedAt:string|null; category:string|null };
+type Post = { title:string; excerpt:string; content:string; imageUrl:string|null; metaTitle:string|null; metaDescription:string|null; publishedAt:string|null; updatedAt?:string|null; category:string|null };
 type Article = { post: Post; products?: PromoProduct[] };
 
 async function get(slug: string): Promise<Article | null> {
@@ -72,6 +73,8 @@ export default async function Article({ params }: { params: Promise<{ slug: stri
   const promoted = data.products || [];
   const { blocks, slots } = layout(post.content, promoted.length);
   return <>
+  {/* Tells search engines this page is an article: headline, summary, picture, dates and publisher. */}
+  <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serialiseStructuredData(articleStructuredData({ origin, slug, post })) }}/>
   <main className="blog-article">
     {/* Hero: the artwork carries the headline rather than sitting above it. */}
     <div className={`article-hero${post.imageUrl ? "" : " no-art"}`}>
