@@ -55,14 +55,14 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
   title: {
-    // National first: the shops are around Nairobi, but orders are delivered across Kenya. The towns
-    // named are places delivered to, not claimed branches; the branch pages (/pharmacy/…) carry the local terms.
-    default: "Healthfield Pharmacy | Online Pharmacy in Kenya with Countrywide Delivery",
+    // The homepage's own title, kept exactly as the owner set it. The national wording lives in the
+    // description, keywords and structured data below; the branch pages (/pharmacy/…) carry the local terms.
+    default: "Healthfield Pharmacy Website | Pharmacy in Kenya",
     template: "%s | Healthfield Pharmacy",
   },
   description:"Order genuine medicines, skincare and wellness products online from Healthfield Pharmacy, with pharmacist support and delivery across Kenya, including Nairobi, Mombasa, Kisumu, Nakuru and Eldoret.",
   keywords:["online pharmacy Kenya","pharmacy in Kenya","buy medicine online Kenya","medicine delivery Kenya","pharmacy delivery countrywide","online chemist Kenya","best pharmacy in Kenya","where can I get a pharmacist in Kenya","online pharmacy Nairobi","medicine delivery Mombasa","medicine delivery Kisumu","medicine delivery Nakuru","medicine delivery Eldoret","Healthfield Pharmacy","pharmacy in Juja","pharmacy in Nairobi","pharmacy in Kahawa West","pharmacy on Thika Road","pharmacy near me","chemist near me"],
-  openGraph:{type:"website",siteName:"Healthfield Pharmacy",locale:"en_KE",title:"Healthfield Pharmacy | Online Pharmacy in Kenya with Countrywide Delivery",description:"Genuine medicines and wellness products with pharmacist support, delivered across Kenya.",images:["/healthfield-hero-pharmacist.png"]},
+  openGraph:{type:"website",siteName:"Healthfield Pharmacy",locale:"en_KE",title:"Healthfield Pharmacy Website | Pharmacy in Kenya",description:"Genuine medicines and wellness products with pharmacist support, delivered across Kenya.",images:["/healthfield-hero-pharmacist.png"]},
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/healthfield-icon.png",
