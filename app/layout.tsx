@@ -55,12 +55,14 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),
   title: {
-    default: "Healthfield Pharmacy Website | Pharmacy in Kenya",
+    // National first: the shops are around Nairobi, but orders are delivered across Kenya. The towns
+    // named are places delivered to, not claimed branches; the branch pages (/pharmacy/…) carry the local terms.
+    default: "Healthfield Pharmacy | Online Pharmacy in Kenya with Countrywide Delivery",
     template: "%s | Healthfield Pharmacy",
   },
-  description:"Shop genuine medicines and wellness products on the Healthfield Pharmacy website, with pharmacist support in Juja, Nairobi and across Kenya.",
-  keywords:["Healthfield Pharmacy website","pharmacy in Kenya","pharmacy in Juja","pharmacy in Nairobi CBD","pharmacy in Nairobi","best pharmacy in Kenya","where can I get a pharmacist in Kenya","where can I get a pharmacist in Nairobi","pharmacy in Thika","pharmacy in Kahawa West","pharmacy on Thika Road","pharmacy near me","chemist around me","pharmacist near me","online pharmacy Kenya","medicine delivery Kenya"],
-  openGraph:{type:"website",siteName:"Healthfield Pharmacy",title:"Healthfield Pharmacy Website | Pharmacy in Kenya",description:"Shop genuine medicines and wellness products with pharmacist support in Juja, Nairobi and across Kenya.",images:["/healthfield-hero-pharmacist.png"]},
+  description:"Order genuine medicines, skincare and wellness products online from Healthfield Pharmacy, with pharmacist support and delivery across Kenya, including Nairobi, Mombasa, Kisumu, Nakuru and Eldoret.",
+  keywords:["online pharmacy Kenya","pharmacy in Kenya","buy medicine online Kenya","medicine delivery Kenya","pharmacy delivery countrywide","online chemist Kenya","best pharmacy in Kenya","where can I get a pharmacist in Kenya","online pharmacy Nairobi","medicine delivery Mombasa","medicine delivery Kisumu","medicine delivery Nakuru","medicine delivery Eldoret","Healthfield Pharmacy","pharmacy in Juja","pharmacy in Nairobi","pharmacy in Kahawa West","pharmacy on Thika Road","pharmacy near me","chemist near me"],
+  openGraph:{type:"website",siteName:"Healthfield Pharmacy",locale:"en_KE",title:"Healthfield Pharmacy | Online Pharmacy in Kenya with Countrywide Delivery",description:"Genuine medicines and wellness products with pharmacist support, delivered across Kenya.",images:["/healthfield-hero-pharmacist.png"]},
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/healthfield-icon.png",
@@ -73,7 +75,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" data-scroll-behavior="smooth">
-      <body className={geist.variable}><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({"@context":"https://schema.org","@type":"Pharmacy",name:"Healthfield Pharmacy",url:process.env.APP_URL??"https://healthfieldpharmacy.co.ke",logo:`${(process.env.APP_URL??"https://healthfieldpharmacy.co.ke").replace(/\/$/,"")}/healthfield-logo-clean.png`,areaServed:["Juja","Nairobi","Kahawa West","Thika Road"],medicalSpecialty:"Pharmacy"}).replace(/</g,"\\u003c")}}/>{process.env.NEXT_PUBLIC_META_PIXEL_ID?<MetaPixel pixelId={process.env.NEXT_PUBLIC_META_PIXEL_ID}/>:null}{process.env.NEXT_PUBLIC_GOOGLE_ADS_ID?<GoogleTag adsId={process.env.NEXT_PUBLIC_GOOGLE_ADS_ID}/>:null}{children}<CartToast/></body>
+      <body className={geist.variable}><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({"@context":"https://schema.org","@type":"Pharmacy",name:"Healthfield Pharmacy",url:process.env.APP_URL??"https://healthfieldpharmacy.co.ke",logo:`${(process.env.APP_URL??"https://healthfieldpharmacy.co.ke").replace(/\/$/,"")}/healthfield-logo-clean.png`,description:"Online pharmacy delivering genuine medicines and wellness products across Kenya, with pharmacist support.",areaServed:{"@type":"Country",name:"Kenya"},medicalSpecialty:"Pharmacy"}).replace(/</g,"\\u003c")}}/>{process.env.NEXT_PUBLIC_META_PIXEL_ID?<MetaPixel pixelId={process.env.NEXT_PUBLIC_META_PIXEL_ID}/>:null}{process.env.NEXT_PUBLIC_GOOGLE_ADS_ID?<GoogleTag adsId={process.env.NEXT_PUBLIC_GOOGLE_ADS_ID}/>:null}{children}<CartToast/></body>
     </html>
   );
 }

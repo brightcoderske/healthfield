@@ -4,7 +4,7 @@ import { BlogCatalogue } from "./blog-catalogue";
 
 export const metadata: Metadata = {
   title: "Health and Medicine Advice",
-  description: "Practical pharmacist-reviewed health, medicine and wellness information from Healthfield Pharmacy in Juja and Nairobi.",
+  description: "Practical pharmacist-reviewed health, medicine and wellness information from Healthfield Pharmacy, an online pharmacy serving customers across Kenya.",
 };
 
 type Post = { id:number; title:string; slug:string; excerpt:string; imageUrl:string|null; publishedAt:string|null; category:string|null; readMinutes?:number };
