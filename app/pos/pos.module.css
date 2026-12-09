@@ -116,3 +116,11 @@
 .cart{max-height:min(56vh,560px)}
 .payButton{min-height:46px}
 }
+
+/* The exact delivery location typed or pasted as coordinates or a Google Maps link. */
+.coordinatesRow{margin-top:9px;display:grid;grid-template-columns:1fr auto;align-items:end;gap:8px}
+.coordinatesRow label{display:flex;flex-direction:column;gap:4px;font-size:8.5px;font-weight:800;color:#3c2f41}
+.coordinatesRow input{height:38px;padding:0 10px;border:1px solid #d8c8dc;border-radius:7px;font-size:12px}
+.coordinatesRow button{height:38px;padding:0 16px;border:0;border-radius:7px;background:#70227e;color:#fff;font-size:11px;font-weight:800}
+.coordinatesRow button:disabled{opacity:.45}
+.coordinatesSet{margin:6px 0 0;color:#1d6b3d;font-size:9px;line-height:1.45}

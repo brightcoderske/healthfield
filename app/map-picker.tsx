@@ -326,6 +326,15 @@ export function MapPicker({
     void publish(point.lat(), point.lng(), chosenAddress(place, suggestion));
   }
 
+  // A location set from outside the map (typed coordinates on the till) moves the pin and the view with it.
+  const pinLatitude = value?.latitude;
+  const pinLongitude = value?.longitude;
+  useEffect(() => {
+    if (pinLatitude === undefined || pinLongitude === undefined) return;
+    markerRef.current?.setPosition({ lat: pinLatitude, lng: pinLongitude });
+    mapRef.current?.setCenter({ lat: pinLatitude, lng: pinLongitude });
+  }, [pinLatitude, pinLongitude]);
+
   // Drawn on request only, so a customer who found their address by searching never
   // loads a billed map at all.
   useEffect(() => {

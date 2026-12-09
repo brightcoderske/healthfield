@@ -15,6 +15,7 @@ import { cashChange, nairobiDateTime, saleTotal, splitPaymentBalances } from "@/
 import { manualTillPollDelay, paymentPollDelay } from "@/lib/payment-poll";
 import { parseVatRate, vatOnNet, vatRateLabel } from "@/lib/vat";
 import { MapPicker, type PinnedLocation } from "@/app/map-picker";
+import { parseCoordinates } from "@/lib/coordinates";
 import type { HeldSale, PosProduct, PosReport, PosWorkspaceData } from "./types";
 import styles from "./pos.module.css";
 
@@ -497,6 +498,9 @@ function DeliverySheet({ initial, sessionId, mapsApiKey, items, subtotal, onSave
   const [quote, setQuote] = useState<{ key: string; result: PosDeliveryQuote | null; error: string } | null>(null);
   const [error, setError] = useState("");
   const autoAddress = useRef(initial?.pin?.address ?? "");
+  // The exact spot as coordinates or a Google Maps link, for a customer who shares their location.
+  const [coordinates, setCoordinates] = useState("");
+  const [coordinatesNote, setCoordinatesNote] = useState<{ text: string; error: boolean } | null>(null);
   const pinKey = pin ? `${pin.latitude},${pin.longitude}` : "";
   const itemsKey = JSON.stringify(items);
 
@@ -530,6 +534,15 @@ function DeliverySheet({ initial, sessionId, mapsApiKey, items, subtotal, onSave
     }
   }
 
+  function applyCoordinates() {
+    const result = parseCoordinates(coordinates);
+    if (!result.ok) return setCoordinatesNote({ text: result.reason, error: true });
+    const { latitude, longitude } = result.point;
+    // Keeps the address the cashier typed; the pin is what the fee is measured to.
+    choose({ latitude, longitude, address: null });
+    setCoordinatesNote({ text: `Pin set to ${latitude.toFixed(5)}, ${longitude.toFixed(5)}${result.swapped ? " (the numbers were the wrong way round, so they were swapped)" : ""}.`, error: false });
+  }
+
   function save() {
     if (address.trim().length < 3) return setError("Enter where the delivery is going.");
     const amount = Number(shownFee);
@@ -544,6 +557,11 @@ function DeliverySheet({ initial, sessionId, mapsApiKey, items, subtotal, onSave
         <div className={styles.sheetSection}>
           <h3>Where is it going?</h3>
           {mapsApiKey ? <MapPicker value={pin} onChange={choose} height={220} apiKey={mapsApiKey} searchPlaceholder="Search the customer's estate, road or landmark"/> : <p className={styles.methodNote}>Map search is not set up on this site, so type the address and the fee.</p>}
+          <div className={styles.coordinatesRow}>
+            <label>Exact location (optional)<input value={coordinates} onChange={(event) => { setCoordinates(event.target.value); setCoordinatesNote(null); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); applyCoordinates(); } }} placeholder="-1.0956, 37.0144 or a Google Maps link" inputMode="text" autoComplete="off"/></label>
+            <button type="button" onClick={applyCoordinates} disabled={!coordinates.trim()}>Use</button>
+          </div>
+          {coordinatesNote ? <p className={coordinatesNote.error ? styles.quoteWarn : styles.coordinatesSet} role="status">{coordinatesNote.text}</p> : null}
           {pin ? <p className={styles.quoteNote} role="status">{!current ? <><LoaderCircle className={styles.spin}/> Calculating the delivery fee…</>
             : current.error ? current.error
             : current.result && current.result.available ? <>Calculated fee: <b>{money(current.result.fee)}</b>{current.result.distanceKm ? ` · ${current.result.distanceKm} km` : ""}{current.result.branchName ? ` from ${current.result.branchName}` : ""}{current.result.bandLabel ? ` · ${current.result.bandLabel}` : ""}{current.result.fallbackReason ? " · flat fee" : ""}</>
