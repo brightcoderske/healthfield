@@ -75,6 +75,7 @@ type HomeData = {
       imageUrl: string | null;
       quantity: number;
       normalPrice: number;
+      offerPrice: number | null;
     }>;
   }>;
   promotions?: Array<{
@@ -162,6 +163,7 @@ export default async function Home({
     normalTotal: number;
     isBundle: boolean;
     itemCount: number;
+    fromPrice: number | null;
     imageUrl: string | null;
     endsAt: string | null;
     items: Array<{
@@ -197,6 +199,10 @@ export default async function Home({
       ),
       isBundle: offer.isBundle,
       itemCount: offer.items.length,
+      // For an offer of several products each at its own price: the lowest of those prices.
+      fromPrice: !offer.isBundle && offer.items.length > 1
+        ? Math.min(...offer.items.map((item) => item.offerPrice ?? item.normalPrice))
+        : null,
       imageUrl: offer.imageUrl,
       endsAt: offer.endsAt,
       items: offer.items.map((item) => ({

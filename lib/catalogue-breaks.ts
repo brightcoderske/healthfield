@@ -17,7 +17,7 @@ export type BreakProduct = {
 };
 export type BreakOffer = {
   id: number; title: string; slug: string; description: string | null; total: number; normalTotal: number;
-  isBundle: boolean; itemCount: number; imageUrl: string | null; endsAt: string | null; items: OfferTeaserProduct[];
+  isBundle: boolean; itemCount: number; fromPrice?: number | null; imageUrl: string | null; endsAt: string | null; items: OfferTeaserProduct[];
 };
 export type BreakGuide = { id: number; slug: string; title: string; excerpt: string; imageUrl: string | null };
 // Opens a product, or an offer when offerSlug is set.

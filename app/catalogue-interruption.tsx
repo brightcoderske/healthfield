@@ -9,7 +9,7 @@ import { OfferCountdown } from "./offer-countdown";
 import { useAutoRotate } from "./use-auto-rotate";
 
 export type Guide = { id:number; slug:string; title:string; excerpt:string; imageUrl:string|null };
-export type OfferTeaser = { id:number; title:string; slug:string; description:string|null; total:number; normalTotal:number; isBundle:boolean; itemCount:number; imageUrl:string|null; endsAt:string|null; items:OfferTeaserProduct[] };
+export type OfferTeaser = { id:number; title:string; slug:string; description:string|null; total:number; normalTotal:number; isBundle:boolean; itemCount:number; fromPrice?:number|null; imageUrl:string|null; endsAt:string|null; items:OfferTeaserProduct[] };
 // Opens a product, or an offer when offerSlug is set.
 export type Promotion = { id:number; title:string; imageUrl:string; productId:number|null; productName:string|null; offerSlug?:string|null; offerTitle?:string|null };
 
@@ -27,7 +27,9 @@ export type Interruption =
 const money = (value: number) => `KES ${Math.round(value).toLocaleString("en-KE")}`;
 
 function OfferSlide({ offer, index }: { offer: OfferTeaser; index: number }) {
-  const saving = offer.normalTotal > offer.total ? offer.normalTotal - offer.total : 0;
+  // Several products each at its own offer price: no single total to show, so the lowest price leads.
+  const eachOnOffer = !offer.isBundle && offer.itemCount > 1;
+  const saving = !eachOnOffer && offer.normalTotal > offer.total ? offer.normalTotal - offer.total : 0;
   const blue = index % 2 === 1;
   const products = offer.items.length ? offer.items : [{ productId: 0, imageUrl: offer.imageUrl, quantity: 1 }];
   const imageLayout = offerTilePresentation(products);
@@ -40,9 +42,9 @@ function OfferSlide({ offer, index }: { offer: OfferTeaser; index: number }) {
       </span>
       <div className="offer-slide-copy">
         <strong>{offer.title}</strong>
-        <p>{offer.description || (offer.isBundle ? `${offer.itemCount} products, one price.` : "Reduced while this offer runs.")}</p>
+        <p>{offer.description || (offer.isBundle ? `${offer.itemCount} products, one price.` : eachOnOffer ? `${offer.itemCount} products, each at its own offer price.` : "Reduced while this offer runs.")}</p>
         <p className="offer-slide-price">
-          {money(offer.total)}
+          {eachOnOffer ? `From ${money(offer.fromPrice ?? offer.total)}` : money(offer.total)}
           {saving > 0 && <del>{money(offer.normalTotal)}</del>}
         </p>
         {saving > 0 && <span className="offer-slide-badge"><small>You save</small>{money(saving)}</span>}

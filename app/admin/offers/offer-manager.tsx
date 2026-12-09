@@ -15,11 +15,14 @@ export function OfferManager({ initial, products, backHref="/admin" }: { initial
   const [editing, setEditing] = useState<Offer | null>(null);
   const [items, setItems] = useState<OfferItem[]>([]);
   const [bundlePrice, setBundlePrice] = useState("");
+  // With two or more products an offer is either a collection (bought together for one price) or a list
+  // of products each at its own offer price, bought separately in any quantity.
+  const [sellTogether, setSellTogether] = useState(true);
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const isGroup = items.length > 1;
+  const isGroup = items.length > 1 && sellTogether;
   const normalTotal = items.reduce((sum, item) => {
     const product = products.find((entry) => entry.id === item.productId);
     return sum + (product ? Number(product.discountPrice ?? product.price) * item.quantity : 0);
@@ -35,6 +38,8 @@ export function OfferManager({ initial, products, backHref="/admin" }: { initial
     setEditing(offer);
     setItems(offer.items.map((item) => ({ ...item, offerPrice: money(item.offerPrice) })));
     setBundlePrice(money(offer.bundlePrice));
+    // Saved with several products and no collection price means each product has its own offer price.
+    setSellTogether(!(offer.id && offer.items.length > 1 && offer.bundlePrice === null));
     setQuery(""); setMessage("");
   }
 
@@ -43,7 +48,7 @@ export function OfferManager({ initial, products, backHref="/admin" }: { initial
     if (!editing) return;
     if (!items.length) return setMessage("Add at least one product to the offer.");
     if (isGroup && !Number(bundlePrice)) return setMessage("Set the total price customers pay for this collection.");
-    if (!isGroup && !Number(items[0]?.offerPrice)) return setMessage("Set the offer price for the product.");
+    if (!isGroup && items.some((item) => !Number(item.offerPrice))) return setMessage(items.length > 1 ? "Set an offer price for every product." : "Set the offer price for the product.");
     setSaving(true); setMessage("");
     const form = new FormData(event.currentTarget);
     const payload = {
@@ -81,24 +86,27 @@ export function OfferManager({ initial, products, backHref="/admin" }: { initial
           {initial.map((offer) => {
             const expired = offer.endsAt ? new Date(offer.endsAt).getTime() <= renderedAt : false;
             const live = offer.isActive && !expired;
-            const group = offer.items.length > 1;
+            const group = offer.items.length > 1 && offer.bundlePrice !== null;
+            const each = offer.items.length > 1 && offer.bundlePrice === null;
             const normal = offer.items.reduce((sum, item) => {
               const product = products.find((entry) => entry.id === item.productId);
               return sum + (product ? Number(product.discountPrice ?? product.price) * item.quantity : 0);
             }, 0);
-            const price = group ? Number(offer.bundlePrice ?? 0) : Number(offer.items[0]?.offerPrice ?? 0);
+            const itemPrices = offer.items.map((item) => Number(item.offerPrice ?? 0));
+            const price = group ? Number(offer.bundlePrice ?? 0) : each ? itemPrices.reduce((sum, value, index) => sum + value * offer.items[index].quantity, 0) : Number(offer.items[0]?.offerPrice ?? 0);
             const saving = normal > price ? normal - price : 0;
+            const low = Math.min(...itemPrices), high = Math.max(...itemPrices);
             const names = offer.items.map((item) => products.find((entry) => entry.id === item.productId)?.name || `#${item.productId}`);
             return <tr key={offer.id}>
               <td>
                 <button type="button" className="offers-table-name" onClick={() => open(offer)}>{offer.title}</button>
                 {offer.description && <small>{offer.description}</small>}
               </td>
-              <td><span className={`offer-kind ${group ? "group" : "single"}`}>{group ? "Collection" : "Single"}</span></td>
+              <td><span className={`offer-kind ${group ? "group" : each ? "each" : "single"}`}>{group ? "Collection" : each ? "Each on offer" : "Single"}</span></td>
               <td className="offers-table-products"><span title={names.join(", ")}>{names.join(", ")}</span><small>{offer.items.length} item{offer.items.length === 1 ? "" : "s"}</small></td>
               <td>{normal ? `KES ${normal.toLocaleString()}` : "—"}</td>
-              <td><b>KES {price.toLocaleString()}</b></td>
-              <td>{saving ? <em className="offers-table-saving">KES {saving.toLocaleString()}</em> : "—"}</td>
+              <td><b>{each ? (low === high ? `KES ${low.toLocaleString()} each` : `KES ${low.toLocaleString()}–${high.toLocaleString()}`) : `KES ${price.toLocaleString()}`}</b></td>
+              <td>{saving ? <em className="offers-table-saving">{each ? "Up to " : ""}KES {saving.toLocaleString()}</em> : "—"}</td>
               <td>{offer.endsAt ? new Date(offer.endsAt).toLocaleDateString("en-KE") : <span className="offers-table-muted">No end date</span>}</td>
               <td><span className={`offer-state ${live ? "live" : "off"}`}>{live ? "Live" : expired ? "Ended" : "Inactive"}</span></td>
               <td>
@@ -154,11 +162,19 @@ export function OfferManager({ initial, products, backHref="/admin" }: { initial
               </button>)}
             </div>}
 
+            {items.length > 1 && <div className="offer-sale-mode" role="radiogroup" aria-label="How these products are sold">
+              <span>How are they sold?</span>
+              <div>
+                <button type="button" role="radio" aria-checked={sellTogether} className={sellTogether ? "is-on" : undefined} onClick={() => setSellTogether(true)}>Together, for one price</button>
+                <button type="button" role="radio" aria-checked={!sellTogether} className={!sellTogether ? "is-on" : undefined} onClick={() => setSellTogether(false)}>Each at its own offer price</button>
+              </div>
+            </div>}
             {isGroup && <div className="offer-bundle-price">
               <label>Total price for the collection<span>KES<input type="number" min="0" step="1" value={bundlePrice} onChange={(event) => setBundlePrice(event.target.value)} placeholder="e.g. 1200"/></span></label>
               <small>Bought together as one item. Individual product prices are unchanged. Normally KES {normalTotal.toLocaleString()}{Number(bundlePrice) > 0 && Number(bundlePrice) < normalTotal ? ` · saves KES ${(normalTotal - Number(bundlePrice)).toLocaleString()}` : ""}.</small>
             </div>}
             {!isGroup && items.length === 1 && <small className="offer-hint">While this offer runs, the product sells at the offer price everywhere on the site.</small>}
+            {!isGroup && items.length > 1 && <small className="offer-hint">While this offer runs, each product sells at its own offer price everywhere on the site. Customers buy them separately, in any quantity, from the list on the offer page.</small>}
           </aside>
         </div>
 

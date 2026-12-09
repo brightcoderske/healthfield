@@ -2979,3 +2979,11 @@ html.pos-menu-hidden .admin-main{padding:14px;}
 .unmatched-pagination button:disabled{opacity:.45;cursor:default;}
 .unmatched-page-gap{padding:0 3px;color:#9a8fa0;font-weight:800;}
 .unmatched-cap-note{margin:6px 0 0;color:#8a5013;font-size:11px;}
+
+/* Offers admin: how a multi-product offer is sold (app/admin/offers/offer-manager.tsx). */
+.offer-sale-mode{margin-top:12px;display:flex;flex-direction:column;gap:6px;}
+.offer-sale-mode > span{font-size:11px;font-weight:800;color:#3c2f41;}
+.offer-sale-mode > div{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border:1px solid #dfd5e2;border-radius:9px;background:#faf7fb;}
+.offer-sale-mode button{min-height:36px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:#5d2266;font-size:11px;font-weight:800;cursor:pointer;}
+.offer-sale-mode button.is-on{background:#70227e;color:#fff;}
+.offer-kind.each{background:#fff4dc;color:#8a5013;}
