@@ -1351,17 +1351,25 @@ export async function handleView(request: Request, path: string) {
       : [];
     const results = [...exact, ...groupSiblings];
     const all = [...results, ...alternatives];
-    const shape = await cardDetails(all);
+    const [shape, live] = await Promise.all([cardDetails(all), loadLiveOffers()]);
+    // A product on a live offer is shown at its offer price, the way the home view, category
+    // browsing, the product page and the cart already price it, until the offer ends.
+    const overrides = offerPriceMap(live);
+    const priced = <T extends { id: number }>(cards: T[]) =>
+      cards.map((card) => {
+        const offerPrice = overrides.get(card.id);
+        return offerPrice === undefined ? card : { ...card, discountPrice: offerPrice };
+      });
     const exactIds = new Set(results.map((product) => product.id));
     return json(
       {
-        products: shape(results),
+        products: priced(shape(results)),
         capped,
-        similar: shape(
+        similar: priced(shape(
           alternatives
             .filter((product) => !exactIds.has(product.id))
             .slice(0, 6),
-        ),
+        )),
       },
       {
         headers: {
