@@ -81,8 +81,10 @@ type HomeData = {
     id: number;
     title: string;
     imageUrl: string;
-    productId: number;
-    productName: string;
+    productId: number | null;
+    productName: string | null;
+    offerSlug?: string | null;
+    offerTitle?: string | null;
   }>;
 };
 
@@ -172,8 +174,10 @@ export default async function Home({
     id: number;
     title: string;
     imageUrl: string;
-    productId: number;
-    productName: string;
+    productId: number | null;
+    productName: string | null;
+    offerSlug?: string | null;
+    offerTitle?: string | null;
   }> = [];
   if (data) {
     catalog = data.catalog;

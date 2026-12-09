@@ -1665,19 +1665,29 @@ export async function handlePromotionalBanners(request: Request, id?: number) {
   const parsed = z.object({
     title: z.string().trim().min(2).max(180),
     imageUrl: z.string().trim().min(1).max(500),
-    productId: z.number().int().positive(),
+    // A banner opens one product or one offer, never both and never neither.
+    productId: z.number().int().positive().nullable().optional(),
+    offerId: z.number().int().positive().nullable().optional(),
     isActive: z.boolean().default(true),
     displayOrder: z.number().int().min(0).max(10000).optional().default(0),
   }).safeParse(await body(request));
-  if (!parsed.success) return json({ error: "Add an advert image and choose the product it should open." }, { status: 400 });
-  const [product] = await db.select({ id: products.id }).from(products).where(and(eq(products.id, parsed.data.productId), eq(products.isActive, true))).limit(1);
-  if (!product) return json({ error: "Choose an active product for this advert." }, { status: 409 });
-  const values = { ...parsed.data, imageUrl: normalizeStoredImageUrl(parsed.data.imageUrl) ?? parsed.data.imageUrl };
+  if (!parsed.success) return json({ error: "Add an advert image and choose the product or offer it should open." }, { status: 400 });
+  const productId = parsed.data.productId ?? null;
+  const offerId = parsed.data.offerId ?? null;
+  if ((productId === null) === (offerId === null)) return json({ error: "Choose either a product or an offer for this advert to open." }, { status: 400 });
+  if (productId !== null) {
+    const [product] = await db.select({ id: products.id }).from(products).where(and(eq(products.id, productId), eq(products.isActive, true))).limit(1);
+    if (!product) return json({ error: "Choose an active product for this advert." }, { status: 409 });
+  } else {
+    const [offer] = await db.select({ id: offers.id }).from(offers).where(and(eq(offers.id, offerId!), eq(offers.isActive, true))).limit(1);
+    if (!offer) return json({ error: "Choose an active offer for this advert." }, { status: 409 });
+  }
+  const values = { ...parsed.data, productId, offerId, imageUrl: normalizeStoredImageUrl(parsed.data.imageUrl) ?? parsed.data.imageUrl };
 
   if (request.method === "POST") {
     const [created] = await db.transaction(async (tx) => {
       const result = await tx.insert(promotionalBanners).values({ ...values, createdBy: auth.session.userId });
-      await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "PROMOTIONAL_BANNER_CREATED", entityType: "promotional_banner", entityId: String(result[0].insertId), metadata: { title: values.title, productId: values.productId, isActive: values.isActive, actorRole: auth.session.role } });
+      await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "PROMOTIONAL_BANNER_CREATED", entityType: "promotional_banner", entityId: String(result[0].insertId), metadata: { title: values.title, productId: values.productId, offerId: values.offerId, isActive: values.isActive, actorRole: auth.session.role } });
       return result;
     });
     return json({ ok: true, id: created.insertId }, { status: 201 });
@@ -1687,7 +1697,7 @@ export async function handlePromotionalBanners(request: Request, id?: number) {
   if (!existing) return json({ error: "Promotional banner not found." }, { status: 404 });
   await db.transaction(async (tx) => {
     await tx.update(promotionalBanners).set(values).where(eq(promotionalBanners.id, id!));
-    await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "PROMOTIONAL_BANNER_UPDATED", entityType: "promotional_banner", entityId: String(id), metadata: { title: values.title, productId: values.productId, isActive: values.isActive, actorRole: auth.session.role } });
+    await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "PROMOTIONAL_BANNER_UPDATED", entityType: "promotional_banner", entityId: String(id), metadata: { title: values.title, productId: values.productId, offerId: values.offerId, isActive: values.isActive, actorRole: auth.session.role } });
   });
   return json({ ok: true });
 }

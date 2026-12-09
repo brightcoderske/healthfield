@@ -420,11 +420,20 @@ async function home() {
         imageUrl: promotionalBanners.imageUrl,
         productId: promotionalBanners.productId,
         productName: products.name,
+        offerId: promotionalBanners.offerId,
       })
       .from(promotionalBanners)
-      .innerJoin(products, eq(products.id, promotionalBanners.productId))
+      .leftJoin(products, eq(products.id, promotionalBanners.productId))
+      // A product banner needs a product that is on sale and listed; an offer banner is kept
+      // here and checked against the live offers below, so it shows exactly while its offer does.
       .where(
-        and(eq(promotionalBanners.isActive, true), eq(products.isActive, true), listable),
+        and(
+          eq(promotionalBanners.isActive, true),
+          or(
+            and(isNotNull(promotionalBanners.productId), eq(products.isActive, true), listable),
+            isNotNull(promotionalBanners.offerId),
+          ),
+        ),
       )
       .orderBy(
         asc(promotionalBanners.displayOrder),
@@ -483,10 +492,20 @@ async function home() {
       ...guide,
       imageUrl: publicImageUrl(guide.imageUrl),
     })),
-    promotions: promotionalRows.map((promotion) => ({
-      ...promotion,
-      imageUrl: publicImageUrl(promotion.imageUrl),
-    })),
+    promotions: promotionalRows.flatMap((promotion) => {
+      const offer = promotion.offerId ? live.find((entry) => entry.id === promotion.offerId) : null;
+      // An offer banner whose offer has ended, not started, or been switched off is left out.
+      if (promotion.offerId && !offer) return [];
+      return [{
+        id: promotion.id,
+        title: promotion.title,
+        imageUrl: publicImageUrl(promotion.imageUrl),
+        productId: offer ? null : promotion.productId,
+        productName: offer ? null : promotion.productName,
+        offerSlug: offer?.slug ?? null,
+        offerTitle: offer?.title ?? null,
+      }];
+    }),
   };
 }
 
@@ -2459,7 +2478,7 @@ export async function handleView(request: Request, path: string) {
       });
     }
     if (view === "promotional-banners") {
-      const [banners, catalogue] = await Promise.all([
+      const [banners, catalogue, offerRows] = await Promise.all([
         db
           .select()
           .from(promotionalBanners)
@@ -2478,8 +2497,15 @@ export async function handleView(request: Request, path: string) {
           .from(products)
           .where(eq(products.isActive, true))
           .orderBy(asc(products.name)),
+        // Offers an advert can open: switched-on ones, newest first.
+        db
+          .select({ id: offers.id, title: offers.title, slug: offers.slug, endsAt: offers.endsAt })
+          .from(offers)
+          .where(eq(offers.isActive, true))
+          .orderBy(desc(offers.createdAt)),
       ]);
       return json({
+        offers: offerRows,
         banners: banners.map((banner) => ({
           ...banner,
           imageUrl: publicImageUrl(banner.imageUrl),

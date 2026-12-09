@@ -10,7 +10,14 @@ import { useAutoRotate } from "./use-auto-rotate";
 
 export type Guide = { id:number; slug:string; title:string; excerpt:string; imageUrl:string|null };
 export type OfferTeaser = { id:number; title:string; slug:string; description:string|null; total:number; normalTotal:number; isBundle:boolean; itemCount:number; imageUrl:string|null; endsAt:string|null; items:OfferTeaserProduct[] };
-export type Promotion = { id:number; title:string; imageUrl:string; productId:number; productName:string };
+// Opens a product, or an offer when offerSlug is set.
+export type Promotion = { id:number; title:string; imageUrl:string; productId:number|null; productName:string|null; offerSlug?:string|null; offerTitle?:string|null };
+
+/** Where a banner goes, and what to call it for someone using a screen reader. */
+function promotionLink(promotion: Promotion) {
+  if (promotion.offerSlug) return { href: `/offers/${encodeURIComponent(promotion.offerSlug)}`, label: `See the offer: ${promotion.offerTitle || promotion.title}` };
+  return { href: `/products/${promotion.productId}`, label: `Shop ${promotion.productName || promotion.title}` };
+}
 
 export type Interruption =
   | { kind:"guide"; guide:Guide; guides?:Guide[] }
@@ -121,8 +128,8 @@ function PromotionRail({ promotions }: { promotions: Promotion[] }) {
       {promotions.map((promotion) => <Link
         prefetch={false}
         className="promotion-slide"
-        href={`/products/${promotion.productId}`}
-        aria-label={`Shop ${promotion.productName}`}
+        href={promotionLink(promotion).href}
+        aria-label={promotionLink(promotion).label}
         key={promotion.id}
       >
         <img src={promotion.imageUrl} alt={promotion.title} loading="lazy" decoding="async"/>

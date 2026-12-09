@@ -90,3 +90,11 @@
   .promotion-admin>header{align-items:flex-start}.promotion-admin>header>button{padding:0 10px;font-size:10px;white-space:nowrap}
   .promotion-admin-list>article{grid-template-columns:1fr}.promotion-admin-list>article>img{width:100%}
 }
+
+/* What the advert opens: a product or an offer. */
+.promotion-target{margin-top:15px;padding-top:13px;border-top:1px solid #e4dce6}
+.promotion-target>h3{margin:0 0 8px;font-size:12px}
+.promotion-target>div{display:inline-grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border:1px solid #dfd5e2;border-radius:9px;background:#faf7fb}
+.promotion-target button{min-width:110px;height:34px;border:0;border-radius:7px;background:transparent;color:#5d2266;font-size:11px;font-weight:800;cursor:pointer}
+.promotion-target button.is-on{background:#70227e;color:#fff}
+.promotion-offer-select select{width:100%;height:40px;padding:0 10px;border:1px solid #dfd5e2;border-radius:8px;background:#fff;color:#2a1730;font-size:12px}

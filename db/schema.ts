@@ -735,17 +735,19 @@ export const blogPostProducts = mysqlTable("blog_post_products", {
 }, (table) => [uniqueIndex("blog_post_product_unique").on(table.postId, table.productId), index("blog_post_products_post_idx").on(table.postId)]);
 
 // Image-only storefront adverts. The public card deliberately contains no copy or
-// controls: the uploaded artwork is the complete creative and links to one product.
+// controls: the uploaded artwork is the complete creative and opens one product or one
+// offer. Exactly one of productId and offerId is set (the API enforces it).
 export const promotionalBanners = mysqlTable("promotional_banners", {
   id: int("id").autoincrement().primaryKey(),
   title: varchar("title", { length: 180 }).notNull(),
   imageUrl: varchar("image_url", { length: 500 }).notNull(),
-  productId: int("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+  productId: int("product_id").references(() => products.id, { onDelete: "cascade" }),
+  offerId: int("offer_id").references(() => offers.id, { onDelete: "cascade" }),
   isActive: boolean("is_active").default(true).notNull(),
   displayOrder: int("display_order").default(0).notNull(),
   createdBy: int("created_by").references(() => users.id, { onDelete: "set null" }),
   ...timestamps,
-}, (table) => [index("promotional_banners_active_idx").on(table.isActive, table.displayOrder), index("promotional_banners_product_idx").on(table.productId)]);
+}, (table) => [index("promotional_banners_active_idx").on(table.isActive, table.displayOrder), index("promotional_banners_product_idx").on(table.productId), index("promotional_banners_offer_idx").on(table.offerId)]);
 
 /**
  * Every SMS the system sends, with what the gateway said about it.

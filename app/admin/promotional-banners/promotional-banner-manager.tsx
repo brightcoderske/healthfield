@@ -4,13 +4,18 @@ import { ArrowLeft, ImagePlus, Megaphone, Package, Pencil, Plus, Save, Search, T
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 
 export type BannerProduct = { id:number; name:string; imageUrl:string|null; price:string; discountPrice:string|null };
-export type PromotionalBanner = { id:number; title:string; imageUrl:string; productId:number; isActive:boolean; displayOrder:number };
+export type BannerOffer = { id:number; title:string; slug:string; endsAt:string|null };
+// A banner opens one product or one offer: exactly one of productId and offerId is set.
+export type PromotionalBanner = { id:number; title:string; imageUrl:string; productId:number|null; offerId?:number|null; isActive:boolean; displayOrder:number };
+type Target = "product" | "offer";
 
-const blank: PromotionalBanner = { id:0, title:"", imageUrl:"", productId:0, isActive:true, displayOrder:0 };
+const blank: PromotionalBanner = { id:0, title:"", imageUrl:"", productId:null, offerId:null, isActive:true, displayOrder:0 };
 
-export function PromotionalBannerManager({ initial, products }: { initial: PromotionalBanner[]; products: BannerProduct[] }) {
+export function PromotionalBannerManager({ initial, products, offers = [] }: { initial: PromotionalBanner[]; products: BannerProduct[]; offers?: BannerOffer[] }) {
   const [editing, setEditing] = useState<PromotionalBanner | null>(null);
+  const [target, setTarget] = useState<Target>("product");
   const [selectedProductId, setSelectedProductId] = useState(0);
+  const [selectedOfferId, setSelectedOfferId] = useState(0);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [query, setQuery] = useState("");
@@ -30,7 +35,9 @@ export function PromotionalBannerManager({ initial, products }: { initial: Promo
 
   function open(banner: PromotionalBanner) {
     setEditing(banner);
-    setSelectedProductId(banner.productId);
+    setTarget(banner.offerId ? "offer" : "product");
+    setSelectedProductId(banner.productId ?? 0);
+    setSelectedOfferId(banner.offerId ?? 0);
     setImageFile(null);
     setPreview(banner.imageUrl);
     setQuery("");
@@ -52,7 +59,9 @@ export function PromotionalBannerManager({ initial, products }: { initial: Promo
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (!editing || !selectedProductId) return setMessage("Choose the product this advert should open.");
+    if (!editing) return;
+    if (target === "product" && !selectedProductId) return setMessage("Choose the product this advert should open.");
+    if (target === "offer" && !selectedOfferId) return setMessage("Choose the offer this advert should open.");
     if (!preview) return setMessage("Upload the advert image customers should see.");
     setSaving(true);
     setMessage("");
@@ -69,7 +78,9 @@ export function PromotionalBannerManager({ initial, products }: { initial: Promo
       imageUrl = data.imageUrl;
     }
     const payload = {
-      title:String(form.get("title")), imageUrl, productId:selectedProductId,
+      title:String(form.get("title")), imageUrl,
+      productId:target === "product" ? selectedProductId : null,
+      offerId:target === "offer" ? selectedOfferId : null,
       isActive:form.get("isActive") === "on",
       displayOrder:Number(form.get("displayOrder") || 0),
     };
@@ -95,7 +106,7 @@ export function PromotionalBannerManager({ initial, products }: { initial: Promo
 
   return <main className="promotion-admin">
     <header>
-      <div><a href="/admin"><ArrowLeft/> Dashboard</a><span><Megaphone/><div><h1>Promotional banners</h1><p>Upload image adverts and link each one directly to a catalogue product.</p></div></span></div>
+      <div><a href="/admin"><ArrowLeft/> Dashboard</a><span><Megaphone/><div><h1>Promotional banners</h1><p>Upload image adverts and link each one directly to a catalogue product or an offer.</p></div></span></div>
       <button type="button" onClick={() => open(blank)}><Plus/> New banner</button>
     </header>
 
@@ -103,9 +114,11 @@ export function PromotionalBannerManager({ initial, products }: { initial: Promo
     <section className="promotion-admin-list">
       {initial.map((banner) => {
         const product = products.find((item) => item.id === banner.productId);
+        const offer = banner.offerId ? offers.find((item) => item.id === banner.offerId) : null;
+        const opens = banner.offerId ? `offer: ${offer?.title || `#${banner.offerId} (switched off)`}` : product?.name || `product #${banner.productId}`;
         return <article key={banner.id}>
           <img src={banner.imageUrl} alt={banner.title}/>
-          <div><small className={banner.isActive ? "live" : "draft"}>{banner.isActive ? "Live" : "Hidden"}</small><strong>{banner.title}</strong><p>Opens {product?.name || `product #${banner.productId}`}</p></div>
+          <div><small className={banner.isActive ? "live" : "draft"}>{banner.isActive ? "Live" : "Hidden"}</small><strong>{banner.title}</strong><p>Opens {opens}</p></div>
           <div className="promotion-admin-actions"><button type="button" onClick={() => open(banner)}><Pencil/> Edit</button><button type="button" className="danger" onClick={() => remove(banner)} aria-label={`Delete ${banner.title}`}><Trash2/></button></div>
         </article>;
       })}
@@ -126,13 +139,29 @@ export function PromotionalBannerManager({ initial, products }: { initial: Promo
             <div className="promotion-size-guide"><strong>Use a 16:9 landscape image</strong><span>1920 × 1080 pixels is recommended. Other image sizes are accepted and centre-cropped to fill the card, so keep important text and branding away from the edges.</span></div>
             <label className="promotion-image-upload">{preview ? <img src={preview} alt="Advert preview"/> : <span><ImagePlus/><strong>Upload advert artwork</strong><small>JPEG, PNG or WebP · maximum 2 MB</small></span>}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseImage}/></label>
             <small className="promotion-image-note">No text, padding, label, or button is added on the storefront. The whole 16:9 card is clickable.</small>
-            <div className="promotion-product-picker">
+            <div className="promotion-target" role="radiogroup" aria-label="What this advert opens">
+              <h3>Opens</h3>
+              <div>
+                <button type="button" role="radio" aria-checked={target === "product"} className={target === "product" ? "is-on" : undefined} onClick={() => { setTarget("product"); setMessage(""); }}>A product</button>
+                <button type="button" role="radio" aria-checked={target === "offer"} className={target === "offer" ? "is-on" : undefined} onClick={() => { setTarget("offer"); setMessage(""); }}>An offer</button>
+              </div>
+            </div>
+            {target === "offer" ? <div className="promotion-product-picker">
+              <h3>Linked offer</h3>
+              {offers.length ? <label className="promotion-offer-select">
+                <select value={selectedOfferId || ""} onChange={(event) => setSelectedOfferId(Number(event.target.value) || 0)}>
+                  <option value="">Choose the offer to open</option>
+                  {offers.map((offer) => <option key={offer.id} value={offer.id}>{offer.title}{offer.endsAt ? ` · ends ${new Date(offer.endsAt).toLocaleDateString("en-KE")}` : ""}</option>)}
+                </select>
+              </label> : <p>No offers are switched on. Create or switch one on under Offers first.</p>}
+              <small className="promotion-image-note">The advert shows only while the offer is live, and disappears by itself when it ends.</small>
+            </div> : <div className="promotion-product-picker">
               <h3>Linked product</h3>
               {selectedProduct ? <article>{selectedProduct.imageUrl ? <img src={selectedProduct.imageUrl} alt=""/> : <span><Package/></span>}<div><strong>{selectedProduct.name}</strong><small>KES {Number(selectedProduct.discountPrice ?? selectedProduct.price).toLocaleString()}</small></div><button type="button" onClick={() => setSelectedProductId(0)} aria-label={`Remove ${selectedProduct.name}`}><X/></button></article> : null}
               <label><Search/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search for the product to open"/></label>
               {matches.length ? <div>{matches.map((product) => <button type="button" key={product.id} onClick={() => { setSelectedProductId(product.id); setQuery(""); }}>{product.imageUrl ? <img src={product.imageUrl} alt=""/> : <span><Package/></span>}<span><strong>{product.name}</strong><small>KES {Number(product.discountPrice ?? product.price).toLocaleString()}</small></span></button>)}</div> : null}
               {query.trim() && !matches.length ? <p>No matching products.</p> : null}
-            </div>
+            </div>}
           </aside>
         </div>
         {message ? <div className="promotion-admin-message" role="alert">{message}</div> : null}
