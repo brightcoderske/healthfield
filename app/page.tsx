@@ -86,6 +86,7 @@ type HomeData = {
     productName: string | null;
     offerSlug?: string | null;
     offerTitle?: string | null;
+    offerSlugs?: string[];
   }>;
 };
 
@@ -180,6 +181,7 @@ export default async function Home({
     productName: string | null;
     offerSlug?: string | null;
     offerTitle?: string | null;
+    offerSlugs?: string[];
   }> = [];
   if (data) {
     catalog = data.catalog;

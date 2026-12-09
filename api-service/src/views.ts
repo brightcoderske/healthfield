@@ -39,6 +39,7 @@ import {
   productHealthConditions,
   productReviews,
   products,
+  promotionalBannerOffers,
   promotionalBanners,
   siteSettings,
   staffPermissions,
@@ -349,6 +350,7 @@ async function home() {
     conditionRows,
     guideRows,
     promotionalRows,
+    bannerOfferRows,
   ] = await Promise.all([
     db
       .select(homeCatalogueColumns)
@@ -425,13 +427,13 @@ async function home() {
       .from(promotionalBanners)
       .leftJoin(products, eq(products.id, promotionalBanners.productId))
       // A product banner needs a product that is on sale and listed; an offer banner is kept
-      // here and checked against the live offers below, so it shows exactly while its offer does.
+      // here and checked against the live offers below, so it shows exactly while one of its offers does.
       .where(
         and(
           eq(promotionalBanners.isActive, true),
           or(
             and(isNotNull(promotionalBanners.productId), eq(products.isActive, true), listable),
-            isNotNull(promotionalBanners.offerId),
+            isNull(promotionalBanners.productId),
           ),
         ),
       )
@@ -439,6 +441,10 @@ async function home() {
         asc(promotionalBanners.displayOrder),
         desc(promotionalBanners.createdAt),
       ),
+    db
+      .select({ bannerId: promotionalBannerOffers.bannerId, offerId: promotionalBannerOffers.offerId })
+      .from(promotionalBannerOffers)
+      .orderBy(asc(promotionalBannerOffers.displayOrder), asc(promotionalBannerOffers.id)),
   ]);
   // Every colour and size of what the draw landed on. Fetched as a second query rather
   // than joined into the first, because the draw has to be over groups — see the
@@ -492,18 +498,25 @@ async function home() {
       ...guide,
       imageUrl: publicImageUrl(guide.imageUrl),
     })),
-    promotions: promotionalRows.flatMap((promotion) => {
-      const offer = promotion.offerId ? live.find((entry) => entry.id === promotion.offerId) : null;
-      // An offer banner whose offer has ended, not started, or been switched off is left out.
-      if (promotion.offerId && !offer) return [];
+    promotions: promotionalRows.flatMap((promotion): Array<{ id: number; title: string; imageUrl: string | null; productId: number | null; productName: string | null; offerSlug: string | null; offerTitle: string | null; offerSlugs: string[] }> => {
+      if (promotion.productId !== null) {
+        return [{ id: promotion.id, title: promotion.title, imageUrl: publicImageUrl(promotion.imageUrl), productId: promotion.productId, productName: promotion.productName, offerSlug: null, offerTitle: null, offerSlugs: [] }];
+      }
+      const linked = bannerOfferRows.filter((row) => row.bannerId === promotion.id).map((row) => row.offerId);
+      // A banner saved before banners could open several offers has only its single offer column.
+      const offerIds = linked.length ? linked : promotion.offerId ? [promotion.offerId] : [];
+      // Only offers that are running now; a banner none of whose offers is live is left out.
+      const running = offerIds.flatMap((offerId) => live.filter((entry) => entry.id === offerId));
+      if (!running.length) return [];
       return [{
         id: promotion.id,
         title: promotion.title,
         imageUrl: publicImageUrl(promotion.imageUrl),
-        productId: offer ? null : promotion.productId,
-        productName: offer ? null : promotion.productName,
-        offerSlug: offer?.slug ?? null,
-        offerTitle: offer?.title ?? null,
+        productId: null,
+        productName: null,
+        offerSlug: running[0].slug,
+        offerTitle: running[0].title,
+        offerSlugs: running.map((offer) => offer.slug),
       }];
     }),
   };
@@ -2486,7 +2499,7 @@ export async function handleView(request: Request, path: string) {
       });
     }
     if (view === "promotional-banners") {
-      const [banners, catalogue, offerRows] = await Promise.all([
+      const [banners, catalogue, offerRows, links] = await Promise.all([
         db
           .select()
           .from(promotionalBanners)
@@ -2511,13 +2524,21 @@ export async function handleView(request: Request, path: string) {
           .from(offers)
           .where(eq(offers.isActive, true))
           .orderBy(desc(offers.createdAt)),
+        db
+          .select({ bannerId: promotionalBannerOffers.bannerId, offerId: promotionalBannerOffers.offerId })
+          .from(promotionalBannerOffers)
+          .orderBy(asc(promotionalBannerOffers.displayOrder), asc(promotionalBannerOffers.id)),
       ]);
       return json({
         offers: offerRows,
-        banners: banners.map((banner) => ({
-          ...banner,
-          imageUrl: publicImageUrl(banner.imageUrl),
-        })),
+        banners: banners.map((banner) => {
+          const offerIds = links.filter((link) => link.bannerId === banner.id).map((link) => link.offerId);
+          return {
+            ...banner,
+            offerIds: offerIds.length ? offerIds : banner.offerId ? [banner.offerId] : [],
+            imageUrl: publicImageUrl(banner.imageUrl),
+          };
+        }),
         products: catalogue.map((row) => ({
           ...row,
           imageUrl: publicImageUrl(row.imageUrl),

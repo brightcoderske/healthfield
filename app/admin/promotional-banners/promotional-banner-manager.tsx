@@ -5,17 +5,19 @@ import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 
 export type BannerProduct = { id:number; name:string; imageUrl:string|null; price:string; discountPrice:string|null };
 export type BannerOffer = { id:number; title:string; slug:string; endsAt:string|null };
-// A banner opens one product or one offer: exactly one of productId and offerId is set.
-export type PromotionalBanner = { id:number; title:string; imageUrl:string; productId:number|null; offerId?:number|null; isActive:boolean; displayOrder:number };
+// A banner opens one product, or one or more offers: exactly one of productId and offerIds is set.
+export type PromotionalBanner = { id:number; title:string; imageUrl:string; productId:number|null; offerId?:number|null; offerIds?:number[]; isActive:boolean; displayOrder:number };
 type Target = "product" | "offer";
 
-const blank: PromotionalBanner = { id:0, title:"", imageUrl:"", productId:null, offerId:null, isActive:true, displayOrder:0 };
+const blank: PromotionalBanner = { id:0, title:"", imageUrl:"", productId:null, offerId:null, offerIds:[], isActive:true, displayOrder:0 };
+const linkedOffers = (banner: PromotionalBanner) => banner.offerIds?.length ? banner.offerIds : banner.offerId ? [banner.offerId] : [];
 
 export function PromotionalBannerManager({ initial, products, offers = [] }: { initial: PromotionalBanner[]; products: BannerProduct[]; offers?: BannerOffer[] }) {
   const [editing, setEditing] = useState<PromotionalBanner | null>(null);
   const [target, setTarget] = useState<Target>("product");
   const [selectedProductId, setSelectedProductId] = useState(0);
-  const [selectedOfferId, setSelectedOfferId] = useState(0);
+  // In the order ticked: the first one ticked leads.
+  const [selectedOfferIds, setSelectedOfferIds] = useState<number[]>([]);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [query, setQuery] = useState("");
@@ -35,9 +37,10 @@ export function PromotionalBannerManager({ initial, products, offers = [] }: { i
 
   function open(banner: PromotionalBanner) {
     setEditing(banner);
-    setTarget(banner.offerId ? "offer" : "product");
+    setTarget(linkedOffers(banner).length ? "offer" : "product");
     setSelectedProductId(banner.productId ?? 0);
-    setSelectedOfferId(banner.offerId ?? 0);
+    // Offers switched off since are dropped: an advert can only open offers that are on.
+    setSelectedOfferIds(linkedOffers(banner).filter((offerId) => offers.some((offer) => offer.id === offerId)));
     setImageFile(null);
     setPreview(banner.imageUrl);
     setQuery("");
@@ -61,7 +64,7 @@ export function PromotionalBannerManager({ initial, products, offers = [] }: { i
     const form = new FormData(event.currentTarget);
     if (!editing) return;
     if (target === "product" && !selectedProductId) return setMessage("Choose the product this advert should open.");
-    if (target === "offer" && !selectedOfferId) return setMessage("Choose the offer this advert should open.");
+    if (target === "offer" && !selectedOfferIds.length) return setMessage("Tick at least one offer for this advert to open.");
     if (!preview) return setMessage("Upload the advert image customers should see.");
     setSaving(true);
     setMessage("");
@@ -80,7 +83,7 @@ export function PromotionalBannerManager({ initial, products, offers = [] }: { i
     const payload = {
       title:String(form.get("title")), imageUrl,
       productId:target === "product" ? selectedProductId : null,
-      offerId:target === "offer" ? selectedOfferId : null,
+      offerIds:target === "offer" ? selectedOfferIds : [],
       isActive:form.get("isActive") === "on",
       displayOrder:Number(form.get("displayOrder") || 0),
     };
@@ -114,8 +117,9 @@ export function PromotionalBannerManager({ initial, products, offers = [] }: { i
     <section className="promotion-admin-list">
       {initial.map((banner) => {
         const product = products.find((item) => item.id === banner.productId);
-        const offer = banner.offerId ? offers.find((item) => item.id === banner.offerId) : null;
-        const opens = banner.offerId ? `offer: ${offer?.title || `#${banner.offerId} (switched off)`}` : product?.name || `product #${banner.productId}`;
+        const offerIds = linkedOffers(banner);
+        const offerNames = offerIds.map((offerId) => offers.find((item) => item.id === offerId)?.title || `#${offerId} (switched off)`);
+        const opens = offerIds.length > 1 ? `${offerIds.length} offers: ${offerNames.join(", ")}` : offerIds.length ? `offer: ${offerNames[0]}` : product?.name || `product #${banner.productId}`;
         return <article key={banner.id}>
           <img src={banner.imageUrl} alt={banner.title}/>
           <div><small className={banner.isActive ? "live" : "draft"}>{banner.isActive ? "Live" : "Hidden"}</small><strong>{banner.title}</strong><p>Opens {opens}</p></div>
@@ -147,14 +151,18 @@ export function PromotionalBannerManager({ initial, products, offers = [] }: { i
               </div>
             </div>
             {target === "offer" ? <div className="promotion-product-picker">
-              <h3>Linked offer</h3>
-              {offers.length ? <label className="promotion-offer-select">
-                <select value={selectedOfferId || ""} onChange={(event) => setSelectedOfferId(Number(event.target.value) || 0)}>
-                  <option value="">Choose the offer to open</option>
-                  {offers.map((offer) => <option key={offer.id} value={offer.id}>{offer.title}{offer.endsAt ? ` · ends ${new Date(offer.endsAt).toLocaleDateString("en-KE")}` : ""}</option>)}
-                </select>
-              </label> : <p>No offers are switched on. Create or switch one on under Offers first.</p>}
-              <small className="promotion-image-note">The advert shows only while the offer is live, and disappears by itself when it ends.</small>
+              <h3>Linked offers{selectedOfferIds.length ? ` (${selectedOfferIds.length} ticked)` : ""}</h3>
+              {offers.length ? <fieldset className="promotion-offer-list" aria-label="Offers this advert opens">
+                {offers.map((offer) => {
+                  const position = selectedOfferIds.indexOf(offer.id);
+                  return <label key={offer.id} className={position >= 0 ? "is-on" : undefined}>
+                    <input type="checkbox" checked={position >= 0} onChange={(event) => { setMessage(""); setSelectedOfferIds((current) => event.target.checked ? [...current, offer.id] : current.filter((id) => id !== offer.id)); }}/>
+                    <span>{offer.title}{offer.endsAt ? <small> · ends {new Date(offer.endsAt).toLocaleDateString("en-KE")}</small> : null}</span>
+                    {position >= 0 && selectedOfferIds.length > 1 ? <b aria-label={`Shown ${position + 1} of ${selectedOfferIds.length}`}>{position + 1}</b> : null}
+                  </label>;
+                })}
+              </fieldset> : <p>No offers are switched on. Create or switch one on under Offers first.</p>}
+              <small className="promotion-image-note">Tick one offer to open its page, or several to open a page listing just those, in the order ticked. The advert shows while at least one of them is live; ended offers drop off by themselves.</small>
             </div> : <div className="promotion-product-picker">
               <h3>Linked product</h3>
               {selectedProduct ? <article>{selectedProduct.imageUrl ? <img src={selectedProduct.imageUrl} alt=""/> : <span><Package/></span>}<div><strong>{selectedProduct.name}</strong><small>KES {Number(selectedProduct.discountPrice ?? selectedProduct.price).toLocaleString()}</small></div><button type="button" onClick={() => setSelectedProductId(0)} aria-label={`Remove ${selectedProduct.name}`}><X/></button></article> : null}

@@ -10,11 +10,13 @@ import { useAutoRotate } from "./use-auto-rotate";
 
 export type Guide = { id:number; slug:string; title:string; excerpt:string; imageUrl:string|null };
 export type OfferTeaser = { id:number; title:string; slug:string; description:string|null; total:number; normalTotal:number; isBundle:boolean; itemCount:number; fromPrice?:number|null; imageUrl:string|null; endsAt:string|null; items:OfferTeaserProduct[] };
-// Opens a product, or an offer when offerSlug is set.
-export type Promotion = { id:number; title:string; imageUrl:string; productId:number|null; productName:string|null; offerSlug?:string|null; offerTitle?:string|null };
+// Opens a product, an offer when offerSlug is set, or a list of offers when offerSlugs has several.
+export type Promotion = { id:number; title:string; imageUrl:string; productId:number|null; productName:string|null; offerSlug?:string|null; offerTitle?:string|null; offerSlugs?:string[] };
 
 /** Where a banner goes, and what to call it for someone using a screen reader. */
 function promotionLink(promotion: Promotion) {
+  const slugs = promotion.offerSlugs ?? [];
+  if (slugs.length > 1) return { href: `/offers?show=${slugs.map(encodeURIComponent).join(",")}`, label: `See ${slugs.length} offers: ${promotion.title}` };
   if (promotion.offerSlug) return { href: `/offers/${encodeURIComponent(promotion.offerSlug)}`, label: `See the offer: ${promotion.offerTitle || promotion.title}` };
   return { href: `/products/${promotion.productId}`, label: `Shop ${promotion.productName || promotion.title}` };
 }

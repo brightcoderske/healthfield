@@ -7,7 +7,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import {
   branches, branchInventory, campaigns, chatConversations, chatMessages, mpesaIncomingPayments, mpesaStkCallbacks, orderItemFulfilments, orderItems, orders, paymentTransactions,
-  activityLogs, authSessions, blogPostProducts, blogPosts, categories, offerItems, offers, emailVerificationTokens, healthConditions, prescriptionRequestItems, prescriptions, productHealthConditions, productReviews, products, promotionalBanners, siteSettings, staffPermissions, twoFactorChallenges, users, productBatches, posStockReceiptItems,
+  activityLogs, authSessions, blogPostProducts, blogPosts, categories, offerItems, offers, emailVerificationTokens, healthConditions, prescriptionRequestItems, prescriptions, productHealthConditions, productReviews, products, promotionalBannerOffers, promotionalBanners, siteSettings, staffPermissions, twoFactorChallenges, users, productBatches, posStockReceiptItems,
 } from "../../db/schema";
 import { DEFAULT_STAFF_PERMISSIONS, STAFF_PERMISSION_VALUES, normalizeStaffPermissions } from "../../lib/staff-permissions";
 import { healthfieldOrderNumber } from "../../lib/order-number";
@@ -1665,29 +1665,39 @@ export async function handlePromotionalBanners(request: Request, id?: number) {
   const parsed = z.object({
     title: z.string().trim().min(2).max(180),
     imageUrl: z.string().trim().min(1).max(500),
-    // A banner opens one product or one offer, never both and never neither.
+    // A banner opens one product, or one or more offers: never both and never neither.
     productId: z.number().int().positive().nullable().optional(),
+    offerIds: z.array(z.number().int().positive()).max(30).optional(),
+    // The single offer an older admin screen sends.
     offerId: z.number().int().positive().nullable().optional(),
     isActive: z.boolean().default(true),
     displayOrder: z.number().int().min(0).max(10000).optional().default(0),
   }).safeParse(await body(request));
   if (!parsed.success) return json({ error: "Add an advert image and choose the product or offer it should open." }, { status: 400 });
   const productId = parsed.data.productId ?? null;
-  const offerId = parsed.data.offerId ?? null;
-  if ((productId === null) === (offerId === null)) return json({ error: "Choose either a product or an offer for this advert to open." }, { status: 400 });
+  const offerIds = [...new Set(parsed.data.offerIds ?? (parsed.data.offerId ? [parsed.data.offerId] : []))];
+  if ((productId === null) === (offerIds.length === 0)) return json({ error: "Choose either a product or at least one offer for this advert to open." }, { status: 400 });
   if (productId !== null) {
     const [product] = await db.select({ id: products.id }).from(products).where(and(eq(products.id, productId), eq(products.isActive, true))).limit(1);
     if (!product) return json({ error: "Choose an active product for this advert." }, { status: 409 });
   } else {
-    const [offer] = await db.select({ id: offers.id }).from(offers).where(and(eq(offers.id, offerId!), eq(offers.isActive, true))).limit(1);
-    if (!offer) return json({ error: "Choose an active offer for this advert." }, { status: 409 });
+    const found = await db.select({ id: offers.id }).from(offers).where(and(inArray(offers.id, offerIds), eq(offers.isActive, true)));
+    if (found.length !== offerIds.length) return json({ error: "Choose only offers that are switched on for this advert." }, { status: 409 });
   }
-  const values = { ...parsed.data, productId, offerId, imageUrl: normalizeStoredImageUrl(parsed.data.imageUrl) ?? parsed.data.imageUrl };
+  // offerId keeps the first offer so a previous build still reads the banner; the list is the link table.
+  const { offerIds: _offerList, ...fields } = parsed.data;
+  void _offerList;
+  const values = { ...fields, productId, offerId: offerIds[0] ?? null, imageUrl: normalizeStoredImageUrl(parsed.data.imageUrl) ?? parsed.data.imageUrl };
+  const linkOffers = async (tx: Parameters<Parameters<typeof db.transaction>[0]>[0], bannerId: number) => {
+    await tx.delete(promotionalBannerOffers).where(eq(promotionalBannerOffers.bannerId, bannerId));
+    if (offerIds.length) await tx.insert(promotionalBannerOffers).values(offerIds.map((offerId, index) => ({ bannerId, offerId, displayOrder: index })));
+  };
 
   if (request.method === "POST") {
     const [created] = await db.transaction(async (tx) => {
       const result = await tx.insert(promotionalBanners).values({ ...values, createdBy: auth.session.userId });
-      await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "PROMOTIONAL_BANNER_CREATED", entityType: "promotional_banner", entityId: String(result[0].insertId), metadata: { title: values.title, productId: values.productId, offerId: values.offerId, isActive: values.isActive, actorRole: auth.session.role } });
+      await linkOffers(tx, result[0].insertId);
+      await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "PROMOTIONAL_BANNER_CREATED", entityType: "promotional_banner", entityId: String(result[0].insertId), metadata: { title: values.title, productId: values.productId, offerIds, isActive: values.isActive, actorRole: auth.session.role } });
       return result;
     });
     return json({ ok: true, id: created.insertId }, { status: 201 });
@@ -1697,7 +1707,8 @@ export async function handlePromotionalBanners(request: Request, id?: number) {
   if (!existing) return json({ error: "Promotional banner not found." }, { status: 404 });
   await db.transaction(async (tx) => {
     await tx.update(promotionalBanners).set(values).where(eq(promotionalBanners.id, id!));
-    await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "PROMOTIONAL_BANNER_UPDATED", entityType: "promotional_banner", entityId: String(id), metadata: { title: values.title, productId: values.productId, offerId: values.offerId, isActive: values.isActive, actorRole: auth.session.role } });
+    await linkOffers(tx, id!);
+    await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "PROMOTIONAL_BANNER_UPDATED", entityType: "promotional_banner", entityId: String(id), metadata: { title: values.title, productId: values.productId, offerIds, isActive: values.isActive, actorRole: auth.session.role } });
   });
   return json({ ok: true });
 }

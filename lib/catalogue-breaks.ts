@@ -20,8 +20,8 @@ export type BreakOffer = {
   isBundle: boolean; itemCount: number; fromPrice?: number | null; imageUrl: string | null; endsAt: string | null; items: OfferTeaserProduct[];
 };
 export type BreakGuide = { id: number; slug: string; title: string; excerpt: string; imageUrl: string | null };
-// Opens a product, or an offer when offerSlug is set.
-export type BreakPromotion = { id: number; title: string; imageUrl: string; productId: number | null; productName: string | null; offerSlug?: string | null; offerTitle?: string | null };
+// Opens a product, an offer when offerSlug is set, or a list of offers when offerSlugs has several.
+export type BreakPromotion = { id: number; title: string; imageUrl: string; productId: number | null; productName: string | null; offerSlug?: string | null; offerTitle?: string | null; offerSlugs?: string[] };
 
 export type BreakItem =
   // Each collection carries its lead item first plus the rest, so a wide screen can

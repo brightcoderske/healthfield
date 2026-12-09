@@ -742,12 +742,22 @@ export const promotionalBanners = mysqlTable("promotional_banners", {
   title: varchar("title", { length: 180 }).notNull(),
   imageUrl: varchar("image_url", { length: 500 }).notNull(),
   productId: int("product_id").references(() => products.id, { onDelete: "cascade" }),
-  offerId: int("offer_id").references(() => offers.id, { onDelete: "cascade" }),
+  // The first linked offer, kept only so a previous build still reads a banner; the full list is
+  // promotionalBannerOffers. No foreign key: deleting one of several offers must not delete the banner.
+  offerId: int("offer_id"),
   isActive: boolean("is_active").default(true).notNull(),
   displayOrder: int("display_order").default(0).notNull(),
   createdBy: int("created_by").references(() => users.id, { onDelete: "set null" }),
   ...timestamps,
 }, (table) => [index("promotional_banners_active_idx").on(table.isActive, table.displayOrder), index("promotional_banners_product_idx").on(table.productId), index("promotional_banners_offer_idx").on(table.offerId)]);
+
+/** The offers a banner opens, in the order chosen. One opens that offer; several open a list of them. */
+export const promotionalBannerOffers = mysqlTable("promotional_banner_offers", {
+  id: int("id").autoincrement().primaryKey(),
+  bannerId: int("banner_id").notNull().references(() => promotionalBanners.id, { onDelete: "cascade" }),
+  offerId: int("offer_id").notNull().references(() => offers.id, { onDelete: "cascade" }),
+  displayOrder: int("display_order").default(0).notNull(),
+}, (table) => [uniqueIndex("promotional_banner_offer_unique").on(table.bannerId, table.offerId), index("promotional_banner_offers_offer_idx").on(table.offerId)]);
 
 /**
  * Every SMS the system sends, with what the gateway said about it.

@@ -379,6 +379,13 @@
       "when": 1789604800000,
       "tag": "0053_promotional_banner_offers",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "5",
+      "when": 1789691200000,
+      "tag": "0054_promotional_banner_offer_list",
+      "breakpoints": true
     }
   ]
 }
