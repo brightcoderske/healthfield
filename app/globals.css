@@ -1067,7 +1067,6 @@ body{background:white;padding-bottom:78px;}
   .checkout-layout > aside{padding:15px;}
 .checkout-fields{grid-template-columns:1fr;}
 .checkout-fields label.full{grid-column:auto;}
-.checkout-layout > aside{order:-1;}
 .register-page form{padding:20px 15px;}
 .register-page form > div:not(.auth-error){grid-template-columns:1fr;}
 .register-page label.full{grid-column:auto;}
@@ -2987,3 +2986,18 @@ html.pos-menu-hidden .admin-main{padding:14px;}
 .offer-sale-mode button{min-height:36px;padding:0 8px;border:0;border-radius:7px;background:transparent;color:#5d2266;font-size:11px;font-weight:800;cursor:pointer;}
 .offer-sale-mode button.is-on{background:#70227e;color:#fff;}
 .offer-kind.each{background:#fff4dc;color:#8a5013;}
+
+/* Checkout: the order summary appears once per screen size, inside the form (just above Payment
+   method) on phones only. Cart: a second Proceed to checkout below the items. */
+.checkout-summary-inline{display:none;}
+.cart-bottom-checkout{width:min(1050px, 100%);margin:0 auto 20px;padding:13px 16px;border:1px solid #e7e2e9;border-radius:14px;background:white;display:flex;align-items:center;justify-content:space-between;gap:14px;}
+.cart-bottom-checkout span{display:flex;align-items:baseline;gap:10px;font-size:11px;}
+.cart-bottom-checkout strong{font-size:15px;}
+.cart-bottom-checkout a{min-height:42px;padding:0 26px;border-radius:8px;color:white;background:#792587;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:750;}
+@media (max-width: 700px){
+.checkout-layout > aside.checkout-summary-side{display:none;}
+.checkout-summary-inline{display:block;margin-top:18px;padding:4px 13px 13px;border:1px solid #e7e2e9;border-radius:12px;background:#fbf9fc;}
+.cart-bottom-checkout{margin:12px auto 20px;flex-direction:column;align-items:stretch;}
+.cart-bottom-checkout a{width:100%;}
+.cart-bottom-checkout span{justify-content:space-between;}
+}

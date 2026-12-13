@@ -584,6 +584,92 @@ export function CheckoutForm({
   const codAvailable = payment.onlineCodEnabled && method === "DELIVERY";
   const noPayments =
     !payment.onlineMpesaEnabled && !payment.onlineManualEnabled && !codAvailable;
+  // Shown once per screen size: beside the form on wide screens, and on phones just above Payment
+  // method, after the details that change it (delivery location, pickup), so the customer checks the
+  // final total right before paying.
+  const orderSummary = (
+    <>
+      <h2>Order summary</h2>
+      {offers.map((offer) => (
+        <article key={`offer-${offer.id}`} className="checkout-bundle-line">
+          <div>
+            <strong>{offer.title}</strong>
+            <small>Bundle · {offer.items.length} products</small>
+          </div>
+          <span>KES {Number(offer.total).toLocaleString()}</span>
+        </article>
+      ))}
+      {lines.map((line) => (
+        <article key={line.product!.id}>
+          <div>
+            <strong>{line.product!.name}</strong>
+            <small>
+              {line.product!.packSize} · Qty {line.quantity}
+            </small>
+          </div>
+          <span>
+            KES{" "}
+            {(
+              Number(line.product!.discountPrice ?? line.product!.price) *
+              line.quantity
+            ).toLocaleString()}
+          </span>
+        </article>
+      ))}
+      {prescriptionLines.map((line) => (
+        <article
+          key={`rx-${line.product!.id}`}
+          className="checkout-prescription-line"
+        >
+          <div>
+            <strong>{line.product!.name}</strong>
+            <small>Prescription required · Qty {line.quantity}</small>
+          </div>
+          <span>Excluded</span>
+        </article>
+      ))}
+      <div className="checkout-total">
+        <span>
+          Subtotal<b>KES {subtotal.toLocaleString()}</b>
+        </span>
+        <span>
+          Delivery
+          <b>
+            {method !== "DELIVERY"
+              ? "KES 0"
+              : quotingDelivery
+                ? "Calculating…"
+                : !pin
+                  ? "Pin your location"
+                  : deliveryBlocked
+                    ? "Unavailable"
+                    : deliveryFee === 0
+                      ? "FREE"
+                      : `KES ${deliveryFee.toLocaleString()}`}
+          </b>
+        </span>
+        {method === "DELIVERY" && deliveryQuote?.available ? (
+          <span className="checkout-delivery-detail">
+            {deliveryQuote.free
+              ? "Order qualifies for free delivery"
+              : `${deliveryQuote.distanceKm.toLocaleString()} km${deliveryQuote.bandLabel ? ` · ${deliveryQuote.bandLabel}` : ""}${deliveryQuote.branchName ? ` from ${deliveryQuote.branchName}` : ""}`}
+            {!deliveryQuote.free && deliveryQuote.freeAboveSubtotal !== null
+              ? ` · Free above KES ${deliveryQuote.freeAboveSubtotal.toLocaleString()}`
+              : ""}
+          </span>
+        ) : null}
+        {vatAmount > 0 ? (
+          <span>
+            {vatRateLabel(vatRate)}<b>KES {vatAmount.toLocaleString()}</b>
+          </span>
+        ) : null}
+        <span>
+          Total<strong>KES {total.toLocaleString()}</strong>
+        </span>
+      </div>
+    </>
+  );
+
   return (
     <main className="checkout-page">
       <header>
@@ -722,6 +808,7 @@ export function CheckoutForm({
               </span>
             </div>
           ) : null}
+          <aside className="checkout-summary-inline" aria-label="Order summary">{orderSummary}</aside>
           <h2>Payment method</h2>
           <div className="payment-options">
             {payment.onlineMpesaEnabled ? (
@@ -872,86 +959,7 @@ export function CheckoutForm({
                   : "Submit proof and place order"}
           </button>
         </form>
-        <aside>
-          <h2>Order summary</h2>
-          {offers.map((offer) => (
-            <article key={`offer-${offer.id}`} className="checkout-bundle-line">
-              <div>
-                <strong>{offer.title}</strong>
-                <small>Bundle · {offer.items.length} products</small>
-              </div>
-              <span>KES {Number(offer.total).toLocaleString()}</span>
-            </article>
-          ))}
-          {lines.map((line) => (
-            <article key={line.product!.id}>
-              <div>
-                <strong>{line.product!.name}</strong>
-                <small>
-                  {line.product!.packSize} · Qty {line.quantity}
-                </small>
-              </div>
-              <span>
-                KES{" "}
-                {(
-                  Number(line.product!.discountPrice ?? line.product!.price) *
-                  line.quantity
-                ).toLocaleString()}
-              </span>
-            </article>
-          ))}
-          {prescriptionLines.map((line) => (
-            <article
-              key={`rx-${line.product!.id}`}
-              className="checkout-prescription-line"
-            >
-              <div>
-                <strong>{line.product!.name}</strong>
-                <small>Prescription required · Qty {line.quantity}</small>
-              </div>
-              <span>Excluded</span>
-            </article>
-          ))}
-          <div className="checkout-total">
-            <span>
-              Subtotal<b>KES {subtotal.toLocaleString()}</b>
-            </span>
-            <span>
-              Delivery
-              <b>
-                {method !== "DELIVERY"
-                  ? "KES 0"
-                  : quotingDelivery
-                    ? "Calculating…"
-                    : !pin
-                      ? "Pin your location"
-                      : deliveryBlocked
-                        ? "Unavailable"
-                        : deliveryFee === 0
-                          ? "FREE"
-                          : `KES ${deliveryFee.toLocaleString()}`}
-              </b>
-            </span>
-            {method === "DELIVERY" && deliveryQuote?.available ? (
-              <span className="checkout-delivery-detail">
-                {deliveryQuote.free
-                  ? "Order qualifies for free delivery"
-                  : `${deliveryQuote.distanceKm.toLocaleString()} km${deliveryQuote.bandLabel ? ` · ${deliveryQuote.bandLabel}` : ""}${deliveryQuote.branchName ? ` from ${deliveryQuote.branchName}` : ""}`}
-                {!deliveryQuote.free && deliveryQuote.freeAboveSubtotal !== null
-                  ? ` · Free above KES ${deliveryQuote.freeAboveSubtotal.toLocaleString()}`
-                  : ""}
-              </span>
-            ) : null}
-            {vatAmount > 0 ? (
-              <span>
-                {vatRateLabel(vatRate)}<b>KES {vatAmount.toLocaleString()}</b>
-              </span>
-            ) : null}
-            <span>
-              Total<strong>KES {total.toLocaleString()}</strong>
-            </span>
-          </div>
-        </aside>
+        <aside className="checkout-summary-side">{orderSummary}</aside>
       </div>
     </main>
   );

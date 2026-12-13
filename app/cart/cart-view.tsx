@@ -149,6 +149,13 @@ export function CartView({
   const hasPayableContents =
     payableLines.length > 0 || payableOffers.length > 0;
 
+  const canCheckout = Boolean(hasPayableContents || mergedPrescription);
+  const checkoutHref = mergedPrescription
+    ? `/account/prescriptions/${mergedPrescription.id}/checkout`
+    : hasPayableContents
+      ? "/checkout"
+      : "#";
+
   return (
     <main className="cart-page">
       <header>
@@ -425,20 +432,22 @@ export function CartView({
             </p>
           ) : null}
           {!mergedPrescription ? <p>Delivery is calculated during checkout.</p> : null}
-          <a
-            className={hasPayableContents || mergedPrescription ? "" : "disabled"}
-            href={
-              mergedPrescription
-                ? `/account/prescriptions/${mergedPrescription.id}/checkout`
-                : hasPayableContents
-                  ? "/checkout"
-                  : "#"
-            }
-          >
+          <a className={canCheckout ? "" : "disabled"} href={checkoutHref}>
             Proceed to checkout
           </a>
         </aside>
       </div>
+      {canCheckout ? (
+        // The summary sits above the items on phones; this is the same step for whoever has scrolled
+        // to the end of a long cart.
+        <div className="cart-bottom-checkout">
+          <span>
+            {mergedPrescription ? "Medicines in one payment" : "Subtotal"}
+            <strong>KES {(mergedPrescription ? mergedPrescription.total + subtotal : subtotal).toLocaleString()}</strong>
+          </span>
+          <a href={checkoutHref}>Proceed to checkout</a>
+        </div>
+      ) : null}
     </main>
   );
 }
