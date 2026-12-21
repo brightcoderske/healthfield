@@ -11,6 +11,7 @@ import {
 } from "../../db/schema";
 import { DEFAULT_STAFF_PERMISSIONS, STAFF_PERMISSION_VALUES, normalizeStaffPermissions } from "../../lib/staff-permissions";
 import { healthfieldOrderNumber } from "../../lib/order-number";
+import { isPlaceholderEmail, localKenyanPhone, phoneVariants, placeholderEmail, realEmail, splitFullName } from "../../lib/customer-contacts";
 import { allowedOrderStatuses, canTransitionOrderStatus, isStockFinalizedOrderStatus, orderDetailsAreEditable, orderStatuses, orderTransitionChangesAllocation } from "../../lib/order-status-transitions";
 import { queueCustomerNotification, notifyCustomer } from "./customer-notify";
 import { parseNotificationPreferences, type CustomerNotificationEventId } from "../../lib/notification-events";
@@ -302,13 +303,32 @@ export async function handleAuth(request: Request, action: string) {
       acceptTerms: z.literal(true), marketingConsent: z.boolean().default(false),
     }).safeParse(await body(request));
     if (!parsed.success) return json({ error: "Complete every field and use a strong password." }, { status: 400 });
-    const [existing] = await db.select({ email: users.email, phone: users.phone }).from(users).where(or(eq(users.email, parsed.data.email), eq(users.phone, parsed.data.phone))).limit(1);
-    if (existing?.email === parsed.data.email) return json({ error: "An account already uses this email." }, { status: 409 });
-    if (existing?.phone === parsed.data.phone) return json({ error: "An account already uses this phone number." }, { status: 409 });
+    const localPhone = localKenyanPhone(parsed.data.phone);
+    const phones = localPhone ? phoneVariants(localPhone) : [parsed.data.phone];
+    const [[emailOwner], phoneOwners] = await Promise.all([
+      db.select({ id: users.id }).from(users).where(eq(users.email, parsed.data.email)).limit(1),
+      db.select({ id: users.id, email: users.email, role: users.role, lastLoginAt: users.lastLoginAt }).from(users).where(inArray(users.phone, phones)).limit(2),
+    ]);
+    if (emailOwner) return json({ error: "An account already uses this email." }, { status: 409 });
+    // A customer the pharmacy added with a phone number and no email has never been able to sign in.
+    // Registering with that number turns the entry into their own account, provided nothing has been
+    // ordered on it — otherwise it is treated like any other number already in use.
+    const addedByPharmacy = phoneOwners.length === 1 && phoneOwners[0].role === "CUSTOMER" && isPlaceholderEmail(phoneOwners[0].email) && !phoneOwners[0].lastLoginAt ? phoneOwners[0] : null;
+    if (phoneOwners.length && !addedByPharmacy) return json({ error: "An account already uses this phone number." }, { status: 409 });
+    if (addedByPharmacy) {
+      const [order] = await db.select({ id: orders.id }).from(orders).where(eq(orders.customerId, addedByPharmacy.id)).limit(1);
+      if (order) return json({ error: "An account already uses this phone number." }, { status: 409 });
+    }
     const { acceptTerms: _acceptTerms, password, ...customer } = parsed.data;
-    let created;
+    let created: { insertId: number };
     try {
-      [created] = await db.insert(users).values({ ...customer, passwordHash: await bcrypt.hash(password, 12), role: "CUSTOMER", isActive: true, twoFactorEnabled: false, forcePasswordChange: false, termsAcceptedAt: new Date(), marketingConsentAt: customer.marketingConsent ? new Date() : null });
+      const account = { ...customer, passwordHash: await bcrypt.hash(password, 12), role: "CUSTOMER" as const, isActive: true, twoFactorEnabled: false, forcePasswordChange: false, termsAcceptedAt: new Date(), marketingConsentAt: customer.marketingConsent ? new Date() : null };
+      if (addedByPharmacy) {
+        await db.update(users).set({ ...account, emailVerifiedAt: null }).where(eq(users.id, addedByPharmacy.id));
+        created = { insertId: addedByPharmacy.id };
+      } else {
+        [created] = await db.insert(users).values(account);
+      }
     } catch (error) {
       console.error("Customer registration insert failed", error);
       return json({ error: "That email address or phone number is already registered." }, { status: 409 });
@@ -2314,6 +2334,54 @@ export async function handleSettings(request: Request) {
   return json({ ok: true });
 }
 
+/**
+ * Adds a customer to the list by hand: a walk-in, a phone or WhatsApp customer, or someone from an old
+ * list. Only a name is required, with a phone number or an email to reach them by. No password is set
+ * and nothing is sent to them; they can register online later with the same phone number or email.
+ */
+export async function handleCustomers(request: Request) {
+  const auth = await requireSession(request, [...admins]);
+  if ("response" in auth) return auth.response;
+  if (request.method !== "POST") return json({ error: "Method not allowed." }, { status: 405 });
+  const parsed = z.object({
+    name: z.string().trim().min(2).max(200),
+    phone: z.string().trim().max(30).optional().default(""),
+    email: z.string().trim().toLowerCase().max(190).optional().default(""),
+    marketingConsent: z.boolean().optional().default(false),
+  }).safeParse(await body(request));
+  if (!parsed.success) return json({ error: "Enter the customer's name." }, { status: 400 });
+  const { name, marketingConsent } = parsed.data;
+  const phone = parsed.data.phone ? localKenyanPhone(parsed.data.phone) : null;
+  if (parsed.data.phone && !phone) return json({ error: "Enter a Kenyan mobile number, for example 0712 345 678." }, { status: 400 });
+  const email = parsed.data.email || null;
+  if (email && (!z.string().email().safeParse(email).success || isPlaceholderEmail(email))) return json({ error: "Enter a valid email address, or leave it empty." }, { status: 400 });
+  if (!phone && !email) return json({ error: "Add a phone number or an email address, so the customer can be reached." }, { status: 400 });
+  const { firstName, lastName } = splitFullName(name);
+  const db = getDb();
+  const conditions = [...(phone ? [inArray(users.phone, phoneVariants(phone))] : []), ...(email ? [eq(users.email, email)] : [])];
+  const [existing] = await db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName, role: users.role, phone: users.phone, email: users.email }).from(users).where(or(...conditions)).limit(1);
+  if (existing) {
+    const by = email && existing.email === email ? "email address" : "phone number";
+    const who = existing.role === "CUSTOMER" ? `${existing.firstName} ${existing.lastName}`.trim() : "a staff account";
+    return json({ error: `That ${by} already belongs to ${who}.`, existingId: existing.role === "CUSTOMER" ? existing.id : null }, { status: 409 });
+  }
+  let created: { insertId: number };
+  try {
+    [created] = await db.insert(users).values({
+      firstName, lastName, phone, email: email ?? placeholderEmail(randomUUID()),
+      // Nobody knows this password: the customer sets their own by registering or resetting it.
+      passwordHash: await bcrypt.hash(randomUUID() + randomUUID(), 12),
+      role: "CUSTOMER", isActive: true, twoFactorEnabled: false, forcePasswordChange: false,
+      marketingConsent, marketingConsentAt: marketingConsent ? new Date() : null,
+    });
+  } catch (error) {
+    console.error("Adding a customer failed", error);
+    return json({ error: "That phone number or email address is already in use." }, { status: 409 });
+  }
+  await db.insert(activityLogs).values({ actorId: auth.session.userId, action: "CUSTOMER_ADDED", entityType: "user", entityId: String(created.insertId), metadata: { name, hasPhone: Boolean(phone), hasEmail: Boolean(email), marketingConsent, actorRole: auth.session.role } });
+  return json({ ok: true, id: created.insertId }, { status: 201 });
+}
+
 export async function handleStaff(request: Request, id?: number) {
   const auth = await requireSession(request, [...admins]);
   if ("response" in auth) return auth.response;
@@ -2452,7 +2520,7 @@ export async function handleCampaigns(request: Request) {
     parsed.data.audience!=="MARKETING_CUSTOMERS"?db.select({email:orders.email,phone:orders.phone,firstName:sql<string|null>`null`,lastName:sql<string|null>`null`,fullName:orders.customerName}).from(orders).where(since?gte(orders.createdAt,since):undefined):Promise.resolve([]),
   ]);
   const contacts=new Map<string,{email:string|null;phone:string|null;firstName:string|null;lastName:string|null;fullName:string|null}>();
-  for(const contact of [...registered,...orderContacts]){const email=contact.email?.trim().toLowerCase()||null,phone=contact.phone?.trim()||null,key=email?`e:${email}`:phone?`p:${phone}`:"";if(key&&!contacts.has(key))contacts.set(key,{email,phone,firstName:contact.firstName??null,lastName:contact.lastName??null,fullName:contact.fullName??null})}
+  for(const contact of [...registered,...orderContacts]){const email=realEmail(contact.email)?.toLowerCase()||null,phone=contact.phone?.trim()||null,key=email?`e:${email}`:phone?`p:${phone}`:"";if(key&&!contacts.has(key))contacts.set(key,{email,phone,firstName:contact.firstName??null,lastName:contact.lastName??null,fullName:contact.fullName??null})}
   const customers=[...contacts.values()];
   const wantsEmail = parsed.data.channel !== "SMS", wantsSms = parsed.data.channel !== "EMAIL";
   if(wantsEmail&&(!process.env.SMTP_HOST||!process.env.SMTP_USER||!process.env.SMTP_PASSWORD))return json({error:"Configure the cPanel SMTP mailbox in api-service/.env first."},{status:400});

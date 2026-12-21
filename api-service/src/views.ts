@@ -71,6 +71,7 @@ import { getSharedCache } from "./redis";
 import { parseNotificationPreferences } from "../../lib/notification-events";
 import { parseVatRate, vatOnNet } from "../../lib/vat";
 import { searchPhrase } from "../../lib/search-rank";
+import { realEmail } from "../../lib/customer-contacts";
 import type { StaffPermission } from "../../lib/staff-permissions";
 
 const adminRoles = ["ADMIN", "SUPER_ADMIN"] as const;
@@ -2084,7 +2085,8 @@ export async function handleView(request: Request, path: string) {
     }
     if (view === "customers")
       return json({
-        customers: await db
+        // A customer added without an email shows none, not the stand-in address.
+        customers: (await db
           .select({
             id: users.id,
             firstName: users.firstName,
@@ -2096,7 +2098,7 @@ export async function handleView(request: Request, path: string) {
           })
           .from(users)
           .where(eq(users.role, "CUSTOMER"))
-          .orderBy(desc(users.createdAt)),
+          .orderBy(desc(users.createdAt))).map((row) => ({ ...row, email: realEmail(row.email) })),
       });
     const customerMatch = view.match(/^customers\/(\d+)$/);
     if (customerMatch) {
@@ -2145,7 +2147,7 @@ export async function handleView(request: Request, path: string) {
           .orderBy(desc(prescriptions.createdAt)),
       ]);
       return json({
-        customer,
+        customer: { ...customer, email: realEmail(customer.email) },
         orders: customerOrders,
         prescriptions: customerPrescriptions,
       });

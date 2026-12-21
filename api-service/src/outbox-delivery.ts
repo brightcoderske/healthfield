@@ -25,6 +25,8 @@ async function deliverEmail(job: OutboxJob): Promise<DeliveryOutcome> {
   if (result.sent) return { result: "delivered" };
   // No mail server is set up: trying again in a minute will not change that.
   if (result.reason === "not-configured") return { result: "skipped", reason: "email is not configured" };
+  // Addressed only to customers without an email address: there is nobody to try again for.
+  if (result.reason === "no-recipient") return { result: "skipped", reason: "no real email address" };
   return { result: "retry", reason: result.reason };
 }
 

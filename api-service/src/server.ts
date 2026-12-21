@@ -21,7 +21,7 @@ import { handleVatRemittances } from "./vat";
 import { handlePosSale } from "./pos-sale";
 import { finalizeExpiredPaymentCancellations, handleC2bConfirmation, handleC2bRegistration, handleC2bVerification, handleIncomingPaymentMatch, handleIncomingPaymentsDelete, handleManualPayment, handlePaymentCancel, handlePaymentReconcile, handlePaymentRetry, handlePaymentReview, handlePaymentStatus, handlePosIncomingPaymentConfirm, handlePullTransactionsNotification, handlePullTransactionsRecovery, handleStkNotification, handleTransactionStatusResult, handleTransactionStatusTimeout, reconcilePendingStkPayments, recoverMissedMpesaPayments } from "./payment-handlers";
 import {
-  handleAuth, handleBlogs, handleCampaigns, handleChats, handleCustomerOrderReceived, handleInventory, handleOffers, handleOrders, handlePrescriptionCheckout, handlePrescriptionSelection, handlePrescriptions, handlePromotionalBanners, handlePromotionalImage, handleStaffPermissions, handleTaxonomy,
+  handleAuth, handleBlogs, handleCampaigns, handleChats, handleCustomerOrderReceived, handleCustomers, handleInventory, handleOffers, handleOrders, handlePrescriptionCheckout, handlePrescriptionSelection, handlePrescriptions, handlePromotionalBanners, handlePromotionalImage, handleStaffPermissions, handleTaxonomy,
   handleProductImage, handleProducts, handleProductsBulk, handleProductVariants, handleReviews, handleSettings, handleStaff, handleStores, handleWalkInSales, serveProductImage,
 } from "./mutations";
 
@@ -230,6 +230,7 @@ async function route(request: Request, ip: string): Promise<Response> {
   if (consultationMatch) return responseOf(handleConsultations(request, Number(consultationMatch[1])));
   const inventoryMatch = url.pathname.match(/^\/v1\/inventory\/(\d+)$/);
   if (inventoryMatch) return responseOf(handleInventory(request, Number(inventoryMatch[1])));
+  if (url.pathname === "/v1/customers") return responseOf(handleCustomers(request));
   if (url.pathname === "/v1/staff") return responseOf(handleStaff(request));
   const staffPermissionsMatch = url.pathname.match(/^\/v1\/staff\/(\d+)\/permissions$/);
   if (staffPermissionsMatch) return responseOf(handleStaffPermissions(request, Number(staffPermissionsMatch[1])));

@@ -1,4 +1,5 @@
 import nodemailer from "nodemailer";
+import { isPlaceholderEmail } from "../../lib/customer-contacts.ts";
 
 export type EmailChannel = "general" | "orders" | "security";
 export type EmailAttachment = { filename: string; content: Buffer; contentType: string };
@@ -66,6 +67,10 @@ export function orderStatusEmailContent(input: { name: string; orderId: number; 
 
 export async function sendEmail(input: EmailInput) {
   const channel = input.channel || "general";
+  // A customer added without an email has a stand-in address that can never receive mail.
+  const recipients = (Array.isArray(input.to) ? input.to : [input.to]).filter((to) => !isPlaceholderEmail(to));
+  if (!recipients.length) return { sent: false, reason: "no-recipient" } as const;
+  input = { ...input, to: recipients };
   const config = configuration(channel);
   if (!config) { console.error(`[email:${channel}] SMTP is not configured.`); return { sent: false, reason: "not-configured" } as const; }
   try {
@@ -82,6 +87,7 @@ export async function sendEmail(input: EmailInput) {
 }
 
 export async function sendBulkEmail(input: { recipients: string[]; subject: string; message: string }) {
+  input = { ...input, recipients: input.recipients.filter((to) => !isPlaceholderEmail(to)) };
   const config = configuration("general");
   if (!config) return { successCount: 0, failureCount: input.recipients.length };
   let successCount = 0;
