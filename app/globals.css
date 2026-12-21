@@ -3024,3 +3024,17 @@ html.pos-menu-hidden .admin-main{padding:14px;}
 .add-customer-dialog footer button{min-height:38px;padding:0 15px;border:1px solid #dcd0e0;border-radius:8px;background:#fff;color:#3c2f41;font-size:12px;font-weight:800;cursor:pointer;}
 .add-customer-dialog footer button[type=submit]{border-color:#792587;background:#792587;color:#fff;}
 .add-customer-dialog footer button:disabled{opacity:.55;}
+
+/* Customers: everyone who has bought, from sales. */
+.customer-table-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.customer-from-sales-link{min-height:38px;padding:0 14px;border:1px solid #d8c8dc;border-radius:9px;background:#fff;color:#792587!important;display:inline-flex;align-items:center;font-size:12px!important;font-weight:800!important;}
+.sales-contacts-page header p{max-width:640px;line-height:1.5;}
+.sales-contacts-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.sales-contacts-tools > label{flex:1;min-width:220px;}
+.add-customer-button:disabled{opacity:.5;cursor:default;}
+.customer-table-page.sales-contacts-page .admin-search-head,
+.customer-table-page.sales-contacts-page .admin-search-table > article{grid-template-columns:minmax(200px,1.6fr) minmax(120px,1fr) 80px 110px 110px;min-width:700px;}
+.sales-contact-blank{color:#b5aab9;}
+.sales-contact-add{width:max-content;min-height:30px;padding:0 11px;border:1px solid #d8c8dc;border-radius:7px;background:#fff;color:#792587;display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:800;cursor:pointer;}
+.sales-contact-add svg{width:13px;height:13px;}
+.sales-contacts-more{display:block;margin:12px auto 0;min-height:36px;padding:0 16px;border:1px solid #d8c8dc;border-radius:8px;background:#fff;color:#792587;font-size:11px;font-weight:800;cursor:pointer;}

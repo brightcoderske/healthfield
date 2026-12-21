@@ -11,7 +11,9 @@ import {
 } from "../../db/schema";
 import { DEFAULT_STAFF_PERMISSIONS, STAFF_PERMISSION_VALUES, normalizeStaffPermissions } from "../../lib/staff-permissions";
 import { healthfieldOrderNumber } from "../../lib/order-number";
-import { isPlaceholderEmail, localKenyanPhone, phoneVariants, placeholderEmail, realEmail, splitFullName } from "../../lib/customer-contacts";
+import { isPlaceholderEmail, localKenyanPhone, phoneVariants, placeholderEmail, splitFullName } from "../../lib/customer-contacts";
+import { campaignContacts } from "../../lib/sales-contacts";
+import { loadSaleContactRows } from "./sales-contacts";
 import { allowedOrderStatuses, canTransitionOrderStatus, isStockFinalizedOrderStatus, orderDetailsAreEditable, orderStatuses, orderTransitionChangesAllocation } from "../../lib/order-status-transitions";
 import { queueCustomerNotification, notifyCustomer } from "./customer-notify";
 import { parseNotificationPreferences, type CustomerNotificationEventId } from "../../lib/notification-events";
@@ -2517,11 +2519,12 @@ export async function handleCampaigns(request: Request) {
   const since=parsed.data.lookbackDays?new Date(Date.now()-parsed.data.lookbackDays*86400000):null;
   const [registered,orderContacts]=await Promise.all([
     parsed.data.audience!=="ORDER_CUSTOMERS"?db.select({email:users.email,phone:users.phone,firstName:users.firstName,lastName:users.lastName,fullName:sql<string|null>`null`}).from(users).where(and(eq(users.role,"CUSTOMER"),eq(users.isActive,true),eq(users.marketingConsent,true),...(since?[gte(users.createdAt,since)]:[]))):Promise.resolve([]),
-    parsed.data.audience!=="MARKETING_CUSTOMERS"?db.select({email:orders.email,phone:orders.phone,firstName:sql<string|null>`null`,lastName:sql<string|null>`null`,fullName:orders.customerName}).from(orders).where(since?gte(orders.createdAt,since):undefined):Promise.resolve([]),
+    // Everyone who has bought, online, at the till or as a walk-in, including the M-Pesa number that paid.
+    parsed.data.audience!=="MARKETING_CUSTOMERS"?loadSaleContactRows(since).then((rows)=>rows.map((row)=>({email:row.email,phone:row.phone,firstName:null,lastName:null,fullName:row.name||row.payerName||null}))):Promise.resolve([]),
   ]);
-  const contacts=new Map<string,{email:string|null;phone:string|null;firstName:string|null;lastName:string|null;fullName:string|null}>();
-  for(const contact of [...registered,...orderContacts]){const email=realEmail(contact.email)?.toLowerCase()||null,phone=contact.phone?.trim()||null,key=email?`e:${email}`:phone?`p:${phone}`:"";if(key&&!contacts.has(key))contacts.set(key,{email,phone,firstName:contact.firstName??null,lastName:contact.lastName??null,fullName:contact.fullName??null})}
-  const customers=[...contacts.values()];
+  // One message per person: the same number however written, or the same email, is one person; "Walk-in"
+  // and numbers that are not Kenyan mobiles are left out.
+  const customers=campaignContacts([...registered,...orderContacts]);
   const wantsEmail = parsed.data.channel !== "SMS", wantsSms = parsed.data.channel !== "EMAIL";
   if(wantsEmail&&(!process.env.SMTP_HOST||!process.env.SMTP_USER||!process.env.SMTP_PASSWORD))return json({error:"Configure the cPanel SMTP mailbox in api-service/.env first."},{status:400});
   // Credentials live in the API environment, not in settings: nobody in the admin has

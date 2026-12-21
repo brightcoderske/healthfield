@@ -71,7 +71,9 @@ import { getSharedCache } from "./redis";
 import { parseNotificationPreferences } from "../../lib/notification-events";
 import { parseVatRate, vatOnNet } from "../../lib/vat";
 import { searchPhrase } from "../../lib/search-rank";
-import { realEmail } from "../../lib/customer-contacts";
+import { localKenyanPhone, realEmail } from "../../lib/customer-contacts";
+import { salesContacts } from "../../lib/sales-contacts";
+import { loadSaleContactRows } from "./sales-contacts";
 import type { StaffPermission } from "../../lib/staff-permissions";
 
 const adminRoles = ["ADMIN", "SUPER_ADMIN"] as const;
@@ -2100,6 +2102,19 @@ export async function handleView(request: Request, path: string) {
           .where(eq(users.role, "CUSTOMER"))
           .orderBy(desc(users.createdAt))).map((row) => ({ ...row, email: realEmail(row.email) })),
       });
+    if (view === "customers/from-sales") {
+      // Everyone who has bought, one row per phone number, with the customer account it belongs to if any.
+      const [rows, accounts] = await Promise.all([
+        loadSaleContactRows(),
+        db.select({ id: users.id, phone: users.phone }).from(users).where(and(eq(users.role, "CUSTOMER"), isNotNull(users.phone))),
+      ]);
+      const accountByPhone = new Map<string, number>();
+      for (const account of accounts) {
+        const phone = account.phone ? localKenyanPhone(account.phone) : null;
+        if (phone && !accountByPhone.has(phone)) accountByPhone.set(phone, account.id);
+      }
+      return json({ contacts: salesContacts(rows).map((contact) => ({ ...contact, customerId: accountByPhone.get(contact.phone) ?? null })) });
+    }
     const customerMatch = view.match(/^customers\/(\d+)$/);
     if (customerMatch) {
       const customerId = Number(customerMatch[1]);
