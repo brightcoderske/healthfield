@@ -11,7 +11,7 @@ import {
 } from "../../db/schema";
 import { DEFAULT_STAFF_PERMISSIONS, STAFF_PERMISSION_VALUES, normalizeStaffPermissions } from "../../lib/staff-permissions";
 import { healthfieldOrderNumber } from "../../lib/order-number";
-import { isPlaceholderEmail, localKenyanPhone, phoneVariants, placeholderEmail, splitFullName } from "../../lib/customer-contacts";
+import { isPlaceholderEmail, localKenyanPhone, phoneVariants, placeholderEmail, signUpPlan, splitFullName } from "../../lib/customer-contacts";
 import { campaignContacts } from "../../lib/sales-contacts";
 import { loadSaleContactRows } from "./sales-contacts";
 import { allowedOrderStatuses, canTransitionOrderStatus, isStockFinalizedOrderStatus, orderDetailsAreEditable, orderStatuses, orderTransitionChangesAllocation } from "../../lib/order-status-transitions";
@@ -292,7 +292,9 @@ export async function handleAuth(request: Request, action: string) {
     if (!reset) return json({ error: "This reset link is invalid or has expired." }, { status: 400 });
     const [user] = await db.select().from(users).where(and(eq(users.id, reset.userId), eq(users.email, reset.email))).limit(1);
     if (!user || !user.isActive) return json({ error: "This reset link is invalid or has expired." }, { status: 400 });
-    await db.update(users).set({ passwordHash: await bcrypt.hash(parsed.data.newPassword, 12), forcePasswordChange: false }).where(eq(users.id, user.id));
+    // The reset link went to this email, so using it proves the address is theirs: a customer the pharmacy
+    // added with their email can set a password this way and sign in, without a separate activation.
+    await db.update(users).set({ passwordHash: await bcrypt.hash(parsed.data.newPassword, 12), forcePasswordChange: false, ...(hasStoredTimestamp(user.emailVerifiedAt) ? {} : { emailVerifiedAt: new Date() }) }).where(eq(users.id, user.id));
     await revokeUserSessions(user.id);
     void sendEmailQueued({ to: user.email, subject: "Your Healthfield password was changed", message: `Hello ${user.firstName},\n\nYour Healthfield Pharmacy password was changed successfully. If you did not do this, contact the pharmacy immediately.`, action:{label:"Sign in securely",url:`${storefrontOrigin()}/login`}, channel:"security" });
     return json({ ok: true, message: "Password updated. You can sign in with your new password." });
@@ -307,27 +309,32 @@ export async function handleAuth(request: Request, action: string) {
     if (!parsed.success) return json({ error: "Complete every field and use a strong password." }, { status: 400 });
     const localPhone = localKenyanPhone(parsed.data.phone);
     const phones = localPhone ? phoneVariants(localPhone) : [parsed.data.phone];
-    const [[emailOwner], phoneOwners] = await Promise.all([
-      db.select({ id: users.id }).from(users).where(eq(users.email, parsed.data.email)).limit(1),
-      db.select({ id: users.id, email: users.email, role: users.role, lastLoginAt: users.lastLoginAt }).from(users).where(inArray(users.phone, phones)).limit(2),
+    const accountColumns = { id: users.id, role: users.role, lastLoginAt: users.lastLoginAt, emailVerifiedAt: users.emailVerifiedAt, termsAcceptedAt: users.termsAcceptedAt };
+    const [emailRows, phoneRows] = await Promise.all([
+      db.select(accountColumns).from(users).where(eq(users.email, parsed.data.email)).limit(1),
+      db.select(accountColumns).from(users).where(inArray(users.phone, phones)).limit(5),
     ]);
-    if (emailOwner) return json({ error: "An account already uses this email." }, { status: 409 });
-    // A customer the pharmacy added with a phone number and no email has never been able to sign in.
-    // Registering with that number turns the entry into their own account, provided nothing has been
-    // ordered on it — otherwise it is treated like any other number already in use.
-    const addedByPharmacy = phoneOwners.length === 1 && phoneOwners[0].role === "CUSTOMER" && isPlaceholderEmail(phoneOwners[0].email) && !phoneOwners[0].lastLoginAt ? phoneOwners[0] : null;
-    if (phoneOwners.length && !addedByPharmacy) return json({ error: "An account already uses this phone number." }, { status: 409 });
-    if (addedByPharmacy) {
-      const [order] = await db.select({ id: orders.id }).from(orders).where(eq(orders.customerId, addedByPharmacy.id)).limit(1);
-      if (order) return json({ error: "An account already uses this phone number." }, { status: 409 });
-    }
+    const candidateIds = [...new Set([...emailRows, ...phoneRows].map((row) => row.id))];
+    const ordered = candidateIds.length
+      ? new Set((await db.selectDistinct({ customerId: orders.customerId }).from(orders).where(inArray(orders.customerId, candidateIds))).map((row) => row.customerId))
+      : new Set<number | null>();
+    const withOrders = (row: (typeof emailRows)[number]) => ({ ...row, hasOrders: ordered.has(row.id) });
+    // A customer the pharmacy added (by hand or from the list of people who have bought) takes that
+    // entry over by registering; a real account with this email or number is refused as before.
+    const plan = signUpPlan(emailRows[0] ? withOrders(emailRows[0]) : null, phoneRows.map(withOrders));
+    if (plan.kind === "conflict") return json({ error: plan.field === "email" ? "An account already uses this email." : "An account already uses this phone number." }, { status: 409 });
     const { acceptTerms: _acceptTerms, password, ...customer } = parsed.data;
     let created: { insertId: number };
     try {
       const account = { ...customer, passwordHash: await bcrypt.hash(password, 12), role: "CUSTOMER" as const, isActive: true, twoFactorEnabled: false, forcePasswordChange: false, termsAcceptedAt: new Date(), marketingConsentAt: customer.marketingConsent ? new Date() : null };
-      if (addedByPharmacy) {
-        await db.update(users).set({ ...account, emailVerifiedAt: null }).where(eq(users.id, addedByPharmacy.id));
-        created = { insertId: addedByPharmacy.id };
+      if (plan.kind === "claim") {
+        await db.transaction(async (tx) => {
+          // Spare entries for the same person, never used and with nothing ordered, make way for this one.
+          // (Checked above in code: on the production database these date columns cannot be tested with IS NULL.)
+          if (plan.removeIds.length) await tx.delete(users).where(and(inArray(users.id, plan.removeIds), eq(users.role, "CUSTOMER")));
+          await tx.update(users).set({ ...account, emailVerifiedAt: null }).where(eq(users.id, plan.id));
+        });
+        created = { insertId: plan.id };
       } else {
         [created] = await db.insert(users).values(account);
       }
