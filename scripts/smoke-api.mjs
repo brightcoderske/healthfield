@@ -57,12 +57,11 @@ try {
   const transactionStatusResult = await fetch(`${paymentBase}/status/result/${paymentEndpointSecret}`);
   const transactionStatusTimeout = await fetch(`${paymentBase}/status/timeout/${paymentEndpointSecret}`);
   const pullNotification = await fetch(`${paymentBase}/recovery/notification/${paymentEndpointSecret}`);
-  // The mobile app's entrance: customer routes open without the key, everything else absent.
+  // The first mobile app had an entrance here that needed no key. It must stay closed.
   const appBase = `http://127.0.0.1:${port}/v1/app`;
   const appLogin = await fetch(`${appBase}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-  const appAccount = await fetch(`${appBase}/account`);
-  const appAdmin = await fetch(`${appBase}/admin/orders`);
-  if (appLogin.status !== 400 || appAccount.status !== 401 || appAdmin.status !== 404) throw new Error(`Unexpected app statuses: ${appLogin.status}/${appAccount.status}/${appAdmin.status}`);
+  const appHome = await fetch(`${appBase}/home`);
+  if (appLogin.status !== 401 || appHome.status !== 401) throw new Error(`The old app entrance answered: ${appLogin.status}/${appHome.status}`);
   if (health.status !== 200 || noKey.status !== 401 || badOrigin.status !== 403 || unsignedUpload.status !== 401 || preflight.status !== 204 || forgotPassword.status !== 400 || invalidPaymentNotification.status !== 404 || stkNotification.status !== 405 || c2bConfirmation.status !== 405 || c2bVerification.status !== 405 || transactionStatusResult.status !== 405 || transactionStatusTimeout.status !== 405 || pullNotification.status !== 405) {
     throw new Error(`Unexpected statuses: ${health.status}/${noKey.status}/${badOrigin.status}/${unsignedUpload.status}/${preflight.status}/${forgotPassword.status}/${invalidPaymentNotification.status}/${stkNotification.status}/${c2bConfirmation.status}/${c2bVerification.status}/${transactionStatusResult.status}/${transactionStatusTimeout.status}/${pullNotification.status}`);
   }
