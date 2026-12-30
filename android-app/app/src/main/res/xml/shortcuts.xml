@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut android:shortcutId="orders" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_orders">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="ke.co.healthfieldpharmacy.app" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" android:data="https://www.healthfieldpharmacy.co.ke/account" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="ke.co.healthfieldpharmacy.app" android:targetClass="ke.co.healthfieldpharmacy.app.StartActivity" android:data="https://www.healthfieldpharmacy.co.ke/account" />
     </shortcut>
     <shortcut android:shortcutId="prescription" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_prescription">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="ke.co.healthfieldpharmacy.app" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" android:data="https://www.healthfieldpharmacy.co.ke/prescriptions/upload" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="ke.co.healthfieldpharmacy.app" android:targetClass="ke.co.healthfieldpharmacy.app.StartActivity" android:data="https://www.healthfieldpharmacy.co.ke/prescriptions/upload" />
     </shortcut>
     <shortcut android:shortcutId="cart" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/shortcut_cart">
-        <intent android:action="android.intent.action.VIEW" android:targetPackage="ke.co.healthfieldpharmacy.app" android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity" android:data="https://www.healthfieldpharmacy.co.ke/cart" />
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="ke.co.healthfieldpharmacy.app" android:targetClass="ke.co.healthfieldpharmacy.app.StartActivity" android:data="https://www.healthfieldpharmacy.co.ke/cart" />
     </shortcut>
 </shortcuts>
