@@ -48,3 +48,18 @@ Expo builds the iPhone app in the cloud, so no Mac is needed.
 - The ID `ke.co.healthfieldpharmacy.app` can never change once the app is published.
 - Keep the signing keys Expo creates. Raise `version` in `app.json` for each release.
 - Before upgrading Expo, read its upgrade notes, then run every check above and test on a phone.
+
+## Building an APK on Windows
+
+Windows limits file paths to 260 characters, and the native build goes past that. After
+`npx expo prebuild --platform android`, add this to the end of `android/app/build.gradle`:
+
+```gradle
+android {
+    defaultConfig { externalNativeBuild { cmake { arguments "-DCMAKE_OBJECT_PATH_MAX=215" } } }
+    externalNativeBuild { cmake { buildStagingDirectory = file("D:/hfapp/c") } }
+}
+```
+
+Use any short folder for the staging directory. Keep finished APKs in `builds/`, which git ignores.
+APKs built this way are signed with a test key: fine for your own phone, not for the Play Store.
