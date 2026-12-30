@@ -57,6 +57,10 @@ export async function backendPublicJson<T>(
   return data;
 }
 
+function clientAddress(request: Request) {
+  return (request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "unknown").split(",")[0].trim().slice(0, 64);
+}
+
 export async function proxyToBackend(request: Request, path: string) {
   const encodedToken = request.headers.get("cookie")?.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${SESSION_COOKIE}=`))?.slice(SESSION_COOKIE.length + 1);
   const token = encodedToken ? decodeURIComponent(encodedToken) : undefined;
@@ -64,6 +68,8 @@ export async function proxyToBackend(request: Request, path: string) {
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("Content-Type", contentType);
   headers.set("X-Healthfield-Key", apiKey());
+  // Without this every visitor looks like this server to the API and shares one set of limits.
+  headers.set("X-Healthfield-Client-IP", clientAddress(request));
   if (token) headers.set("Authorization", `Bearer ${token}`);
   const method = request.method.toUpperCase();
   const body = ["GET", "HEAD"].includes(method) ? undefined : await request.arrayBuffer();
@@ -80,8 +86,7 @@ export async function proxyToBackend(request: Request, path: string) {
 export async function proxyAuth(request: Request, action: "login" | "register" | "change-password" | "verify-email" | "resend-verification" | "two-factor" | "two-factor-resend") {
   const contentType = request.headers.get("content-type") || "";
   const payload = contentType.includes("application/json") ? await request.json().catch(() => null) : Object.fromEntries(await request.formData());
-  const clientIp = (request.headers.get("x-forwarded-for") || request.headers.get("x-real-ip") || "unknown").split(",")[0].trim().slice(0, 64);
-  const response = await backendRequest(`/v1/auth/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Healthfield-Client-IP": clientIp }, body: JSON.stringify(payload) });
+  const response = await backendRequest(`/v1/auth/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Healthfield-Client-IP": clientAddress(request) }, body: JSON.stringify(payload) });
   const data = await response.json().catch(() => ({})) as { token?: string; redirectTo?: string; error?: string; role?: string; [key: string]: unknown };
   const { token, ...clientData } = data;
   const result = NextResponse.json(clientData, { status: response.status });

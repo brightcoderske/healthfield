@@ -42,6 +42,7 @@
     "examples",
     "worker",
     "api-service",
+    "mobile",
     "**/*.test.ts"
   ]
 }

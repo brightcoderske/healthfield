@@ -6,6 +6,8 @@ import { resolve } from "node:path";
 import { loadEnvFile } from "node:process";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 import { getDb, closeDb, databaseClock } from "./db";
+import { APP_PREFIX, appRoute, shapeForApp } from "./app-gateway";
+import { emailLimited, loginLimited, rememberLogin } from "./attempt-limits";
 import { json } from "./http";
 import { handleConsultationAttachment, handleConsultationMessages, handleConsultations } from "./consultations";
 import { handleSmsReportRefresh } from "./sms-routes";
@@ -80,7 +82,7 @@ async function responseOf(value: Promise<Response | undefined>) {
   return (await value) ?? json({ error: "API handler returned no response." }, { status: 500 });
 }
 
-async function route(request: Request, ip: string): Promise<Response> {
+async function route(request: Request, ip: string, fromApp = false): Promise<Response> {
   const url = new URL(request.url);
   const origin = request.headers.get("origin")?.replace(/\/$/, "") || null;
   if (request.method === "OPTIONS") {
@@ -127,8 +129,9 @@ async function route(request: Request, ip: string): Promise<Response> {
   const expectedKey = process.env.API_SHARED_SECRET || "";
   const suppliedKey = request.headers.get("x-healthfield-key") || "";
   const directUpload = request.method === "POST" && (url.pathname === "/v1/products/image" || url.pathname === "/v1/promotional-banners/image" || url.pathname === "/v1/prescriptions") && Boolean(origin);
-  if (!directUpload && (!expectedKey || !safeEqual(suppliedKey, expectedKey))) return json({ error: "API access denied." }, { status: 401 });
-  const trustedClientIp = request.headers.get("x-healthfield-client-ip")?.slice(0, 64) || ip;
+  if (!fromApp && !directUpload && (!expectedKey || !safeEqual(suppliedKey, expectedKey))) return json({ error: "API access denied." }, { status: 401 });
+  // Only our own servers may say whose address a request is for; the app is taken at its own.
+  const trustedClientIp = (fromApp ? null : request.headers.get("x-healthfield-client-ip"))?.slice(0, 64) || ip;
   if (url.pathname.startsWith("/v1/auth/") && url.pathname !== "/v1/auth/session") {
     const action = url.pathname.slice("/v1/auth/".length);
     const maximum = action === "login" ? 10 : action === "two-factor" ? 20 : 30;
@@ -142,7 +145,18 @@ async function route(request: Request, ip: string): Promise<Response> {
     return serveCachedView(getSharedCache(), view, url.search, () => responseOf(handleView(request, view)));
   }
   const authMatch = url.pathname.match(/^\/v1\/auth\/(login|register|forgot-password|reset-password|change-password|verify-email|resend-verification|two-factor|two-factor-resend|session|logout|upload-token)$/);
-  if (authMatch) return responseOf(handleAuth(request, authMatch[1]));
+  if (authMatch) {
+    const action = authMatch[1];
+    const details = request.method === "POST" && (action === "login" || action === "forgot-password" || action === "resend-verification")
+      ? await request.clone().json().catch(() => null) as { email?: unknown } | null : null;
+    const email = typeof details?.email === "string" ? details.email.trim().toLowerCase() : "";
+    if (!email) return responseOf(handleAuth(request, action));
+    const limited = action === "login" ? await loginLimited(getSharedCache(), email, trustedClientIp) : await emailLimited(getSharedCache(), action, email);
+    if (limited) return json({ error: "Too many attempts. Try again in 15 minutes." }, { status: 429, headers: { "Retry-After": "900" } });
+    const answer = await responseOf(handleAuth(request, action));
+    if (action === "login" && answer.ok) await rememberLogin(getSharedCache(), email, trustedClientIp);
+    return answer;
+  }
   if (url.pathname === "/v1/chats") return responseOf(handleChats(request));
   if (url.pathname === "/v1/orders") return responseOf(handleOrders(request));
   const receivedOrderMatch = url.pathname.match(/^\/v1\/orders\/(\d+)\/received$/);
@@ -276,8 +290,19 @@ app.all("/{*path}", async (nodeRequest, nodeResponse) => {
     const length = Number(nodeRequest.headers["content-length"] || 0);
     if (length > 12 * 1024 * 1024) return send(nodeResponse, securityHeaders(json({ error: "Request is too large." }, { status: 413 }), origin));
     const ip = String(nodeRequest.headers["x-forwarded-for"] || nodeRequest.socket.remoteAddress || "unknown").split(",")[0].trim();
-    const request = webRequest(nodeRequest);
-    const response = await route(request, ip);
+    let request = webRequest(nodeRequest);
+    // The mobile app's own entrance: a listed customer route, answered without the shared key
+    // and with private fields taken out (see ./app-gateway). From here on the request carries the
+    // internal address, so signing out in the app clears remembered sessions like anywhere else.
+    const url = new URL(request.url);
+    const forApp = request.method !== "OPTIONS" && url.pathname.startsWith(APP_PREFIX) ? appRoute(request.method, url.pathname) : undefined;
+    if (forApp === null) return await send(nodeResponse, securityHeaders(json({ error: "Route not found." }, { status: 404 }), origin));
+    if (forApp) {
+      url.pathname = forApp.pathname;
+      request = new Request(url, request);
+    }
+    const answer = await route(request, ip, Boolean(forApp));
+    const response = forApp ? await shapeForApp(forApp, answer) : answer;
     // An edit to products, categories, offers, banners, blogs, settings or stores makes every
     // remembered public page out of date; this moves the version they are all keyed by,
     // before the answer goes back, so the very next page load already sees the change.

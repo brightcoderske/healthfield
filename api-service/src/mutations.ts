@@ -40,6 +40,8 @@ import { extractMpesaReceipt, initiateStkPush, mpesaConfiguration } from "./mpes
 import { queueOrderSms, queueOrderStatusNotification, queuePaidOrderNotification } from "./order-notifications";
 import { reconcileManualPaymentFromIncoming, replayStoredStkCallback, requestKnownTransactionStatus } from "./payment-handlers";
 import { canGrantTeamRole, canManageTeamAccount } from "./staff-access-policy";
+import { orderLimited, prescriptionLimited } from "./attempt-limits";
+import { getSharedCache } from "./redis";
 import { secureHashEqual, twoFactorChallengeLifetimeMs, twoFactorCodeHash, twoFactorMaximumAttempts, twoFactorMaximumResends, twoFactorResendCooldownMs, twoFactorTiming } from "./two-factor";
 import { requireAnyTeamPermission, requireTeamPermission, sessionHasPermission } from "./staff-permissions";
 
@@ -632,6 +634,7 @@ export async function handleOrders(request: Request, id?: number) {
   const db = getDb();
   const [duplicate] = await db.select({ id: orders.id, orderNumber: orders.orderNumber, total: orders.total, paymentStatus: orders.paymentStatus, paymentMethod: orders.paymentMethod }).from(orders).where(eq(orders.checkoutToken, parsed.data.checkoutToken)).limit(1);
   if (duplicate) return json({ ok: true, id: duplicate.id, orderNumber: duplicate.orderNumber, total: Number(duplicate.total), paymentStatus: duplicate.paymentStatus, paymentMethod: duplicate.paymentMethod, duplicate: true });
+  if (await orderLimited(getSharedCache(), parsed.data.phone)) return json({ error: "Too many orders from this phone number. Try again in 15 minutes or call us." }, { status: 429, headers: { "Retry-After": "900" } });
   const [paymentSettings] = await db.select({ onlineMpesaEnabled: siteSettings.onlineMpesaEnabled, onlineManualEnabled: siteSettings.onlineManualEnabled, onlineCodEnabled: siteSettings.onlineCodEnabled, mpesaTillNumber: siteSettings.mpesaTillNumber, vatEnabled: siteSettings.vatEnabled, vatRate: siteSettings.vatRate }).from(siteSettings).limit(1);
   // Cash on delivery is only offered where there is a delivery to collect it on, and
   // only while the shop has it switched on.
@@ -2095,6 +2098,7 @@ export async function handlePrescriptions(request: Request, downloadId?: number)
   const auth = await requireSession(request, ["CUSTOMER"], true);
   if ("response" in auth) return auth.response;
   if (request.method !== "POST") return json({ error: "Method not allowed." }, { status: 405 });
+  if (await prescriptionLimited(getSharedCache(), auth.session.userId)) return json({ error: "You have sent several prescriptions already. Try again in 15 minutes." }, { status: 429, headers: { "Retry-After": "900" } });
   const form = await request.formData();
   const file = form.get("prescription");
   if (!(file instanceof File)) return json({ error: "Choose a prescription file." }, { status: 400 });
