@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ke.co.healthfieldpharmacy.app",
+      "sha256_cert_fingerprints": ["F6:7D:5C:08:96:D2:32:E0:D7:8D:CC:3C:B5:7B:5E:60:C1:2D:21:C9:03:87:94:76:46:0F:FE:95:57:57:C2:96"]
+    }
+  }
+]

@@ -1,17 +1,23 @@
 {
+  "id": "/",
   "name": "Healthfield Pharmacy",
   "short_name": "Healthfield",
-  "description": "Caring Beyond Drugs",
+  "description": "Order medicines, skincare and wellness products, send prescriptions and consult a professional, with delivery across Kenya.",
+  "lang": "en-KE",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#8b238e",
+  "categories": ["health", "medical", "shopping"],
   "icons": [
-    {
-      "src": "/healthfield-icon.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "My orders", "url": "/account" },
+    { "name": "Upload prescription", "url": "/prescriptions/upload" },
+    { "name": "Cart", "url": "/cart" }
   ]
 }

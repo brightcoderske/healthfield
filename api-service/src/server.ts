@@ -7,6 +7,7 @@ import { loadEnvFile } from "node:process";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 import { getDb, closeDb, databaseClock } from "./db";
 import { APP_PREFIX, appRoute, shapeForApp } from "./app-gateway";
+import { handlePush } from "./push";
 import { emailLimited, loginLimited, rememberLogin } from "./attempt-limits";
 import { json } from "./http";
 import { handleConsultationAttachment, handleConsultationMessages, handleConsultations } from "./consultations";
@@ -134,7 +135,7 @@ async function route(request: Request, ip: string, fromApp = false): Promise<Res
   const trustedClientIp = (fromApp ? null : request.headers.get("x-healthfield-client-ip"))?.slice(0, 64) || ip;
   if (url.pathname.startsWith("/v1/auth/") && url.pathname !== "/v1/auth/session") {
     const action = url.pathname.slice("/v1/auth/".length);
-    const maximum = action === "login" ? 10 : action === "two-factor" ? 20 : 30;
+    const maximum = action === "login" || action === "delete-account" ? 10 : action === "two-factor" ? 20 : 30;
     if (await rateLimited(`${trustedClientIp}:${action}`, maximum)) return json({ error: "Too many attempts. Try again later." }, { status: 429, headers: { "Retry-After": "900" } });
   }
 
@@ -144,7 +145,7 @@ async function route(request: Request, ip: string, fromApp = false): Promise<Res
     // tied to a signed-in person is built fresh every time.
     return serveCachedView(getSharedCache(), view, url.search, () => responseOf(handleView(request, view)));
   }
-  const authMatch = url.pathname.match(/^\/v1\/auth\/(login|register|forgot-password|reset-password|change-password|verify-email|resend-verification|two-factor|two-factor-resend|session|logout|upload-token)$/);
+  const authMatch = url.pathname.match(/^\/v1\/auth\/(login|register|forgot-password|reset-password|change-password|verify-email|resend-verification|two-factor|two-factor-resend|session|logout|upload-token|delete-account)$/);
   if (authMatch) {
     const action = authMatch[1];
     const details = request.method === "POST" && (action === "login" || action === "forgot-password" || action === "resend-verification")
@@ -156,6 +157,11 @@ async function route(request: Request, ip: string, fromApp = false): Promise<Res
     const answer = await responseOf(handleAuth(request, action));
     if (action === "login" && answer.ok) await rememberLogin(getSharedCache(), email, trustedClientIp);
     return answer;
+  }
+  if (url.pathname === "/v1/push/key") return responseOf(handlePush(request, "key"));
+  if (url.pathname === "/v1/push/devices") {
+    if (await rateLimited(`${trustedClientIp}:push`, 60)) return json({ error: "Too many attempts. Try again later." }, { status: 429, headers: { "Retry-After": "900" } });
+    return responseOf(handlePush(request, "devices"));
   }
   if (url.pathname === "/v1/chats") return responseOf(handleChats(request));
   if (url.pathname === "/v1/orders") return responseOf(handleOrders(request));

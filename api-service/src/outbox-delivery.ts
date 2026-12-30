@@ -1,5 +1,7 @@
 import type { DeliveryOutcome, OutboxJob } from "./outbox";
+import type { PushNote } from "../../lib/push-messages";
 import { sendEmail } from "./email";
+import { pushJobs, sendPush, type PushJob } from "./push";
 import { getOutbox } from "./redis";
 import { sendSms } from "./sms";
 
@@ -39,16 +41,18 @@ async function deliverSms(job: OutboxJob): Promise<DeliveryOutcome> {
   return { result: "skipped", reason: "nothing to send" };
 }
 
+const senders = { email: deliverEmail, sms: deliverSms, push: (job: OutboxJob) => sendPush(job.payload as PushJob) };
+
 /** Registers the senders and starts the worker. Does nothing if Redis is not configured. */
 export function startOutbox() {
-  const outbox = getOutbox({ email: deliverEmail, sms: deliverSms });
+  const outbox = getOutbox(senders);
   outbox.start();
   return outbox;
 }
 
 export async function sendEmailQueued(message: EmailMessage): Promise<void> {
   try {
-    const outbox = getOutbox({ email: deliverEmail, sms: deliverSms });
+    const outbox = getOutbox(senders);
     if (!message.attachments?.length && (await outbox.enqueue("email", message))) {
       outbox.kick();
       return;
@@ -61,7 +65,7 @@ export async function sendEmailQueued(message: EmailMessage): Promise<void> {
 
 export async function sendSmsQueued(message: SmsMessage): Promise<void> {
   try {
-    const outbox = getOutbox({ email: deliverEmail, sms: deliverSms });
+    const outbox = getOutbox(senders);
     if (await outbox.enqueue("sms", message)) {
       outbox.kick();
       return;
@@ -69,6 +73,19 @@ export async function sendSmsQueued(message: SmsMessage): Promise<void> {
     await sendSms(message);
   } catch (error) {
     console.error("SMS could not be sent or queued", error);
+  }
+}
+
+/** Shows a note on every phone the customer has allowed. One job per phone, so a retry never repeats on the others. */
+export async function sendPushQueued(userId: number, note: PushNote): Promise<void> {
+  try {
+    const outbox = getOutbox(senders);
+    for (const job of await pushJobs(userId, note)) {
+      if (await outbox.enqueue("push", job)) outbox.kick();
+      else await sendPush(job);
+    }
+  } catch (error) {
+    console.error("Notification could not be sent or queued", error);
   }
 }
 

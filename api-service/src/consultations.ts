@@ -209,6 +209,7 @@ export async function handleConsultationMessages(request: Request, consultationI
           channel: "orders",
         },
         sms: { to: customer.phone, message: consultationSms("REPLY", { customerName: customer.firstName, ...(await pharmacyIdentity()) }), purpose: "CONSULTATION_UPDATE" },
+        push: { userId: result.customerId, path: `/account/consultations/${consultationId}` },
       });
     }
     return json({ ok: true, id: result.messageId, status: result.status }, { status: 201 });
@@ -309,7 +310,7 @@ async function applySimpleAction(session: Session, consultationId: number, actio
     });
 
     const [customer] = await tx.select({ email: users.email, firstName: users.firstName, phone: users.phone }).from(users).where(eq(users.id, current.customerId)).limit(1);
-    return { ...next, reviewVersion: current.reviewVersion + 1, customer, reference: current.reference };
+    return { ...next, reviewVersion: current.reviewVersion + 1, customer, customerId: current.customerId, reference: current.reference };
   });
 
   if (result.customer && note) void notifyCustomer("CONSULTATION_UPDATE", {
@@ -321,6 +322,7 @@ async function applySimpleAction(session: Session, consultationId: number, actio
       channel: "orders",
     },
     sms: { to: result.customer.phone, message: consultationSms(result.status === "CLOSED" ? "CLOSED" : "UPDATE", { customerName: result.customer.firstName, ...(await pharmacyIdentity()) }), purpose: "CONSULTATION_UPDATE" },
+    push: { userId: result.customerId, path: `/account/consultations/${consultationId}` },
   });
   return json({ ok: true, status: result.status, outcome: result.outcome, reviewVersion: result.reviewVersion });
 }
@@ -440,6 +442,7 @@ async function issuePrescription(session: Session, consultationId: number, input
         channel: "orders",
       },
       sms: { to: customer.phone, message: prescriptionSms("ISSUED", { customerName: customer.firstName, ...(await pharmacyIdentity()) }), purpose: "PRESCRIPTION_UPDATE" },
+      push: { userId: current.customerId, path: `/account/prescriptions/${result.prescriptionId}` },
     });
     return json({ ok: true, status: "CLOSED", outcome: "PRESCRIPTION_ISSUED", prescriptionId: result.prescriptionId, reviewVersion: result.reviewVersion });
   } catch (error) {

@@ -2,7 +2,8 @@ import type { SmsPurpose } from "../../lib/sms-templates";
 import { channelEnabled, type CustomerNotificationEventId } from "../../lib/notification-events";
 import type { sendEmail } from "./email";
 import { notificationSettings } from "./notification-settings";
-import { sendEmailQueued, sendSmsQueued } from "./outbox-delivery";
+import { sendEmailQueued, sendPushQueued, sendSmsQueued } from "./outbox-delivery";
+import { pushNote } from "../../lib/push-messages";
 
 type EmailInput = Parameters<typeof sendEmail>[0];
 
@@ -25,6 +26,8 @@ export async function notifyCustomer(
   message: {
     email?: (Omit<EmailInput, "to"> & { to: string | null | undefined }) | null;
     sms?: { to: string | null | undefined; message: string | null; purpose: SmsPurpose; orderId?: number | null } | null;
+    /** The customer's phone, if they allowed notifications there: it costs nothing and they can switch it off, so it has no admin switch. */
+    push?: { userId: number | null | undefined; path: string; reference?: string } | null;
   },
 ) {
   try {
@@ -36,6 +39,8 @@ export async function notifyCustomer(
     if (message.sms?.to && message.sms.message && channelEnabled(customer, event, "sms")) {
       sends.push(sendSmsQueued({ to: message.sms.to, message: message.sms.message, purpose: message.sms.purpose, orderId: message.sms.orderId }));
     }
+    const note = message.push?.userId ? pushNote(event, message.push.path, message.push.reference) : null;
+    if (note) sends.push(sendPushQueued(message.push!.userId!, note));
     await Promise.all(sends);
   } catch (error) {
     console.error("Customer notification failed", { event, error });

@@ -22,7 +22,7 @@ async function loadOrderMessageContext(orderId: number) {
   const db = getDb();
   const [order] = await db
     .select({
-      orderNumber: orders.orderNumber, phone: orders.phone, email: orders.email, customerName: orders.customerName,
+      orderNumber: orders.orderNumber, customerId: orders.customerId, phone: orders.phone, email: orders.email, customerName: orders.customerName,
       total: orders.total, paymentStatus: orders.paymentStatus, fulfilmentMethod: orders.fulfilmentMethod,
       branchName: branches.name,
     })
@@ -68,6 +68,7 @@ export async function notifyOrderStatusChange(orderId: number, status: string) {
     await notifyCustomer(event, {
       email: update && email ? { to: email, ...update, channel: "orders" } : null,
       sms: { to: order.phone, message: orderStatusSms(status, { ...sms, customerName: name }), purpose: orderStatusSmsPurpose(status), orderId },
+      push: { userId: order.customerId, path: `/account/orders/${orderId}`, reference: order.orderNumber },
     });
     if (status === "COMPLETED") await notifyPaidOrder(orderId, "ORDER_COMPLETED");
   } catch (error) {
@@ -310,6 +311,7 @@ export async function notifyPaidOrder(orderId: number, trigger: ReceiptNotificat
         purpose: "PAYMENT_CONFIRMED",
         orderId: order.id,
       },
+      push: { userId: order.customerId, path: `/account/orders/${order.id}`, reference: order.orderNumber },
     });
   }
 }

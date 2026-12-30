@@ -20,7 +20,7 @@ import { parseNotificationPreferences, type CustomerNotificationEventId } from "
 import { notificationSettings, pharmacyIdentity } from "./notification-settings";
 import { canApplyPrescriptionAction, prescriptionReviewActions, type PrescriptionReviewAction, type PrescriptionStatus } from "../../lib/prescription-workflow";
 import { DispensingError, dispenseRules, resolveDispenseSelection, type DispenseRule } from "../../lib/prescription-dispensing";
-import { createPasswordResetToken, createSessionToken, createUploadToken, hasStoredTimestamp, requireSession, requestSession, revokeSession, revokeUserSessions, verifyPasswordResetToken } from "./auth";
+import { createPasswordResetToken, createSessionToken, createUploadToken, hasStoredTimestamp, sessionHours, requireSession, requestSession, revokeSession, revokeUserSessions, verifyPasswordResetToken } from "./auth";
 import { getDb } from "./db";
 import { repriceDeliveryForBranch, resolveDeliveryQuote } from "./delivery";
 import { sendSms, smsConfiguration } from "./sms";
@@ -99,11 +99,13 @@ async function notifyPrescriptionCustomer(
   smsEvent: PrescriptionSmsEvent,
   customer: { email: string | null | undefined; firstName: string; phone: string | null | undefined },
   email: { subject: string; message: string; action: { label: string; url: string } },
+  push?: { userId: number | null; path: string },
 ) {
   const identity = await pharmacyIdentity();
   await notifyCustomer(event, {
     email: { to: customer.email, ...email, channel: "orders" },
     sms: { to: customer.phone, message: prescriptionSms(smsEvent, { customerName: customer.firstName, ...identity }), purpose: "PRESCRIPTION_UPDATE" },
+    push,
   });
 }
 
@@ -177,6 +179,7 @@ async function body(request: Request) {
 
 export async function handleAuth(request: Request, action: string) {
   const db = getDb();
+  const installedApp = request.headers.get("x-healthfield-installed") === "1";
   if (action === "session" && request.method === "GET") {
     const auth = await requireSession(request);
     if ("response" in auth) return auth.response;
@@ -213,7 +216,7 @@ export async function handleAuth(request: Request, action: string) {
     }
     await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
     if (user.role === "CUSTOMER") await db.update(orders).set({ customerId: user.id }).where(and(isNull(orders.customerId), sql`lower(trim(${orders.email})) = ${user.email.trim().toLowerCase()}`));
-    return json({ token: await createSessionToken(session), session, role: user.role, redirectTo: user.forcePasswordChange ? "/change-password" : user.role === "CUSTOMER" ? "/" : user.role === "STAFF" ? "/staff" : "/admin" });
+    return json({ token: await createSessionToken(session, installedApp), session, role: user.role, sessionHours: sessionHours(user.role, installedApp), redirectTo: user.forcePasswordChange ? "/change-password" : user.role === "CUSTOMER" ? "/" : user.role === "STAFF" ? "/staff" : "/admin" });
   }
   if (action === "two-factor" && request.method === "POST") {
     const parsed = z.object({ challengeToken: z.string().min(60).max(100), code: z.string().trim().regex(/^\d{6}$/) }).safeParse(await body(request));
@@ -406,7 +409,24 @@ export async function handleAuth(request: Request, action: string) {
     if (!user || !(await bcrypt.compare(parsed.data.currentPassword, user.passwordHash))) return json({ error: "Current password is incorrect." }, { status: 400 });
     await db.update(users).set({ passwordHash: await bcrypt.hash(parsed.data.newPassword, 12), forcePasswordChange: false }).where(eq(users.id, user.id));
     const session = { ...auth.session, forcePasswordChange: false };
-    return json({ token: await createSessionToken(session), session, redirectTo: session.role === "CUSTOMER" ? "/" : session.role === "STAFF" ? "/staff" : "/admin" });
+    return json({ token: await createSessionToken(session, installedApp), session, sessionHours: sessionHours(session.role, installedApp), redirectTo: session.role === "CUSTOMER" ? "/" : session.role === "STAFF" ? "/staff" : "/admin" });
+  }
+  if (action === "delete-account" && request.method === "POST") {
+    const auth = await requireSession(request, ["CUSTOMER"]);
+    if ("response" in auth) return auth.response;
+    const parsed = z.object({ password: z.string().min(1).max(128) }).safeParse(await body(request));
+    if (!parsed.success) return json({ error: "Enter your password." }, { status: 400 });
+    const [user] = await db.select().from(users).where(eq(users.id, auth.session.userId)).limit(1);
+    if (!user || user.role !== "CUSTOMER" || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) return json({ error: "That password is not correct." }, { status: 400 });
+    // Personal details go and nobody can sign in again. Orders and prescriptions stay: a pharmacy
+    // has to keep those records, and the row stays because they point at it.
+    await db.update(users).set({
+      email: `deleted-${user.id}-${randomUUID().slice(0, 8)}@deleted.invalid`, phone: null, firstName: "Deleted", lastName: "account",
+      passwordHash: await bcrypt.hash(randomUUID() + randomUUID(), 12), isActive: false, marketingConsent: false, marketingConsentAt: null, deletedAt: new Date(),
+    }).where(eq(users.id, user.id));
+    await revokeUserSessions(user.id);
+    await db.insert(activityLogs).values({ actorId: user.id, action: "CUSTOMER_ACCOUNT_DELETED", entityType: "user", entityId: String(user.id), metadata: {} });
+    return json({ ok: true });
   }
   return json({ error: "Authentication route not found." }, { status: 404 });
 }
@@ -2078,12 +2098,13 @@ export async function handlePrescriptions(request: Request, downloadId?: number)
           await tx.update(prescriptions).set({status:nextStatus,orderId,pharmacistNotes:parsed.data.pharmacistNotes||record.pharmacistNotes,reviewedBy:auth.session.userId,reviewedAt:new Date(),reviewVersion}).where(eq(prescriptions.id,downloadId));
           await tx.insert(activityLogs).values({actorId:auth.session.userId,action:`PRESCRIPTION_${action}`,entityType:"prescription",entityId:String(downloadId),metadata:{from:record.status,to:nextStatus,orderId,itemCount:normalizedItems?.length}});
           const savedItems=await tx.select().from(prescriptionRequestItems).where(eq(prescriptionRequestItems.prescriptionId,downloadId)).orderBy(prescriptionRequestItems.id);
-          return{customer,status:nextStatus,reviewVersion,orderId,orderNumber,orderTotal,items:savedItems};
+          return{customer,customerId:record.customerId,status:nextStatus,reviewVersion,orderId,orderNumber,orderTotal,items:savedItems};
         });
         const trackUrl=`${storefrontOrigin()}/account/prescriptions/${downloadId}`;
-        if(action==="REQUEST_CLARIFICATION")void notifyPrescriptionCustomer("PRESCRIPTION_CLARIFICATION","CLARIFICATION_NEEDED",result.customer,{subject:"Action required for your prescription",message:`Hello ${result.customer.firstName},\n\nA pharmacist needs more information before completing your prescription request.\n\n${parsed.data.pharmacistNotes}`,action:{label:"Review prescription request",url:trackUrl}});
-        if(action==="APPROVE")void notifyPrescriptionCustomer("PRESCRIPTION_APPROVED","APPROVED",result.customer,{subject:"Your prescription is approved and ready",message:`Hello ${result.customer.firstName},\n\nYour prescription has been approved. The confirmed medicines total KES ${Number(result.orderTotal).toLocaleString()}. Review the proposed order, choose delivery or pickup and proceed to payment.`,action:{label:"Review and pay",url:trackUrl}});
-        if(action==="DECLINE")void notifyPrescriptionCustomer("PRESCRIPTION_DECLINED","DECLINED",result.customer,{subject:"Prescription review update",message:`Hello ${result.customer.firstName},\n\nThis prescription request could not be approved.\n\n${parsed.data.pharmacistNotes}`,action:{label:"View prescription request",url:trackUrl}});
+        const push={userId:result.customerId,path:`/account/prescriptions/${downloadId}`};
+        if(action==="REQUEST_CLARIFICATION")void notifyPrescriptionCustomer("PRESCRIPTION_CLARIFICATION","CLARIFICATION_NEEDED",result.customer,{subject:"Action required for your prescription",message:`Hello ${result.customer.firstName},\n\nA pharmacist needs more information before completing your prescription request.\n\n${parsed.data.pharmacistNotes}`,action:{label:"Review prescription request",url:trackUrl}},push);
+        if(action==="APPROVE")void notifyPrescriptionCustomer("PRESCRIPTION_APPROVED","APPROVED",result.customer,{subject:"Your prescription is approved and ready",message:`Hello ${result.customer.firstName},\n\nYour prescription has been approved. The confirmed medicines total KES ${Number(result.orderTotal).toLocaleString()}. Review the proposed order, choose delivery or pickup and proceed to payment.`,action:{label:"Review and pay",url:trackUrl}},push);
+        if(action==="DECLINE")void notifyPrescriptionCustomer("PRESCRIPTION_DECLINED","DECLINED",result.customer,{subject:"Prescription review update",message:`Hello ${result.customer.firstName},\n\nThis prescription request could not be approved.\n\n${parsed.data.pharmacistNotes}`,action:{label:"View prescription request",url:trackUrl}},push);
         return json({ok:true,...result});
       }catch(error){if(error instanceof PrescriptionWorkflowError)return json({error:error.message},{status:error.status});console.error("Prescription review failed",{prescriptionId:downloadId,action,error});return json({error:"The prescription review could not be saved."},{status:500});}
     }

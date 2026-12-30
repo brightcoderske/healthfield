@@ -110,7 +110,7 @@ test("with no Redis configured the view is passed straight through untouched", a
 });
 
 test("anything that can change who may do what makes remembered sessions stale", () => {
-  for (const [method, path] of [["POST", "/v1/auth/logout"], ["POST", "/v1/auth/change-password"], ["POST", "/v1/auth/reset-password"], ["PATCH", "/v1/staff/7"], ["DELETE", "/v1/staff/7"], ["POST", "/v1/staff"], ["PUT", "/v1/staff/7/permissions"], ["PATCH", "/v1/staff/7/permissions"]]) {
+  for (const [method, path] of [["POST", "/v1/auth/logout"], ["POST", "/v1/auth/change-password"], ["POST", "/v1/auth/reset-password"], ["POST", "/v1/auth/delete-account"], ["PATCH", "/v1/staff/7"], ["DELETE", "/v1/staff/7"], ["POST", "/v1/staff"], ["PUT", "/v1/staff/7/permissions"], ["PATCH", "/v1/staff/7/permissions"]]) {
     assert.equal(changesSessions(method, path, 200), true, `${method} ${path} must invalidate sessions`);
   }
   assert.equal(changesSessions("POST", "/v1/auth/login", 200), false, "signing in changes nobody's access");

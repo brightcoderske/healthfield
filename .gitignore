@@ -81,3 +81,10 @@ api-service/.pnpm-lock.sha256
 /.next.previous/
 /.healthfield-build.json
 /.build-cache/
+
+# Android app: the signing key must never be committed
+/android-signing/
+*.keystore
+*.jks
+*.apk
+*.aab

@@ -38,6 +38,8 @@ import "./editor-modal-mobile.css";
 import "./taxonomy-admin.css";
 import "./category-tree.css";
 import "./notification-matrix.css";
+import "./app-experience.css";
+import { AppShell } from "./app-shell";
 
 const geist = Geist({ variable: "--font-geist", subsets: ["latin"] });
 
@@ -66,7 +68,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   icons: {
     icon: "/healthfield-icon.png",
-    apple: "/healthfield-icon.png",
+    apple: "/icons/icon-512.png",
   },
 };
 
@@ -75,7 +77,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" data-scroll-behavior="smooth">
-      <body className={geist.variable}><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({"@context":"https://schema.org","@type":"Pharmacy",name:"Healthfield Pharmacy",url:process.env.APP_URL??"https://healthfieldpharmacy.co.ke",logo:`${(process.env.APP_URL??"https://healthfieldpharmacy.co.ke").replace(/\/$/,"")}/healthfield-logo-clean.png`,description:"Online pharmacy delivering genuine medicines and wellness products across Kenya, with pharmacist support.",areaServed:{"@type":"Country",name:"Kenya"},medicalSpecialty:"Pharmacy"}).replace(/</g,"\\u003c")}}/>{process.env.NEXT_PUBLIC_META_PIXEL_ID?<MetaPixel pixelId={process.env.NEXT_PUBLIC_META_PIXEL_ID}/>:null}{process.env.NEXT_PUBLIC_GOOGLE_ADS_ID?<GoogleTag adsId={process.env.NEXT_PUBLIC_GOOGLE_ADS_ID}/>:null}{children}<CartToast/></body>
+      <body className={geist.variable}><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({"@context":"https://schema.org","@type":"Pharmacy",name:"Healthfield Pharmacy",url:process.env.APP_URL??"https://healthfieldpharmacy.co.ke",logo:`${(process.env.APP_URL??"https://healthfieldpharmacy.co.ke").replace(/\/$/,"")}/healthfield-logo-clean.png`,description:"Online pharmacy delivering genuine medicines and wellness products across Kenya, with pharmacist support.",areaServed:{"@type":"Country",name:"Kenya"},medicalSpecialty:"Pharmacy"}).replace(/</g,"\\u003c")}}/>{process.env.NEXT_PUBLIC_META_PIXEL_ID?<MetaPixel pixelId={process.env.NEXT_PUBLIC_META_PIXEL_ID}/>:null}{process.env.NEXT_PUBLIC_GOOGLE_ADS_ID?<GoogleTag adsId={process.env.NEXT_PUBLIC_GOOGLE_ADS_ID}/>:null}{children}<CartToast/><AppShell/></body>
     </html>
   );
 }

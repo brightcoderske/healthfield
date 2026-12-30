@@ -393,6 +393,13 @@
       "when": 1789777600000,
       "tag": "0055_users_nullable_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "5",
+      "when": 1789864000000,
+      "tag": "0056_push_devices",
+      "breakpoints": true
     }
   ]
 }

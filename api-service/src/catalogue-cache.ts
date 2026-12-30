@@ -53,7 +53,7 @@ export function changesCatalogue(method: string, pathname: string, status: numbe
   return CATALOGUE_AREAS.test(pathname);
 }
 
-const SESSION_AREAS = /^\/v1\/(auth\/(logout|change-password|reset-password)|staff)(\/|$)/;
+const SESSION_AREAS = /^\/v1\/(auth\/(logout|change-password|delete-account|reset-password)|staff)(\/|$)/;
 
 /**
  * Whether a finished request could have changed who is allowed to do what: signing out,

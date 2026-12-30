@@ -83,16 +83,16 @@ export async function proxyToBackend(request: Request, path: string) {
   return new NextResponse(response.body, { status: response.status, headers: responseHeaders });
 }
 
-export async function proxyAuth(request: Request, action: "login" | "register" | "change-password" | "verify-email" | "resend-verification" | "two-factor" | "two-factor-resend") {
+export async function proxyAuth(request: Request, action: "login" | "register" | "change-password" | "verify-email" | "resend-verification" | "two-factor" | "two-factor-resend" | "delete-account") {
   const contentType = request.headers.get("content-type") || "";
   const payload = contentType.includes("application/json") ? await request.json().catch(() => null) : Object.fromEntries(await request.formData());
-  const response = await backendRequest(`/v1/auth/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Healthfield-Client-IP": clientAddress(request) }, body: JSON.stringify(payload) });
+  const response = await backendRequest(`/v1/auth/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Healthfield-Client-IP": clientAddress(request), ...(/(?:^|;\s*)hf_app=1(?:;|$)/.test(request.headers.get("cookie") || "") ? { "X-Healthfield-Installed": "1" } : {}) }, body: JSON.stringify(payload) });
   const data = await response.json().catch(() => ({})) as { token?: string; redirectTo?: string; error?: string; role?: string; [key: string]: unknown };
-  const { token, ...clientData } = data;
+  const { token, sessionHours, ...clientData } = data;
   const result = NextResponse.json(clientData, { status: response.status });
   if (response.ok && token) {
-    result.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 60 * 60 * (data.role === "CUSTOMER" ? 8 : 12), path: "/", priority: "high" });
-  } else if (action === "login") {
+    result.cookies.set(SESSION_COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", maxAge: 60 * 60 * (typeof sessionHours === "number" ? sessionHours : data.role === "CUSTOMER" ? 8 : 12), path: "/", priority: "high" });
+  } else if (action === "login" || (response.ok && action === "delete-account")) {
     result.cookies.delete(SESSION_COOKIE);
   }
   return result;

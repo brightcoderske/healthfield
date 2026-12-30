@@ -20,7 +20,7 @@
  * directly by the test runner, which strips types rather than compiling them.
  */
 
-export type OutboxKind = "email" | "sms";
+export type OutboxKind = "email" | "sms" | "push";
 
 export type OutboxJob = {
   id: string;

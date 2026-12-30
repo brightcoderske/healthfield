@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { jwtVerify, SignJWT } from "jose";
 import { and, eq, gt, isNull, lt } from "drizzle-orm";
-import { authSessions, staffPermissions, users } from "../../db/schema";
+import { authSessions, pushDevices, staffPermissions, users } from "../../db/schema";
 import { normalizeStaffPermissions, type StaffPermission } from "../../lib/staff-permissions";
 import { getDb } from "./db";
 import { getSharedCache } from "./redis";
@@ -21,15 +21,18 @@ const sessionTokenPrefix = "hfs_";
 const SESSION_CACHE_SECONDS = 30;
 /** Switches only this feature off (it is the security-sensitive one) without touching the rest of Redis. */
 const sessionCacheEnabled = () => process.env.REDIS_SESSION_CACHE !== "false";
-const sessionTokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
+export const sessionTokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 // MySQL hosts running with explicit_defaults_for_timestamp=OFF turn a nullable
 // TIMESTAMP into NOT NULL DEFAULT '0000-00-00 00:00:00', which the driver reads
 // back as an Invalid Date. Treat that zero value as "never set".
 export const hasStoredTimestamp = (value: Date | null) => value instanceof Date && !Number.isNaN(value.getTime());
 
-export async function createSessionToken(session: Session) {
+/** A customer stays signed in for 30 days in the installed app; browsers, which may be shared, keep the short time. */
+export const sessionHours = (role: Role, installedApp = false) => (role === "CUSTOMER" ? (installedApp ? 30 * 24 : 8) : 12);
+
+export async function createSessionToken(session: Session, installedApp = false) {
   const now = Date.now();
-  const lifetimeMs = 60 * 60 * 1000 * (session.role === "CUSTOMER" ? 8 : 12);
+  const lifetimeMs = 60 * 60 * 1000 * sessionHours(session.role, installedApp);
   const token = `${sessionTokenPrefix}${randomBytes(32).toString("base64url")}`;
   const db = getDb();
   await db.delete(authSessions).where(lt(authSessions.expiresAtMs, now));
@@ -156,13 +159,17 @@ export async function requestSession(request: Request, allowUploadToken = false)
 export async function revokeSession(request: Request) {
   const header = request.headers.get("authorization");
   if (!header?.startsWith(`Bearer ${sessionTokenPrefix}`)) return;
+  const tokenHash = sessionTokenHash(header.slice(7));
+  // Signing out also stops the notifications on that phone.
+  await getDb().delete(pushDevices).where(eq(pushDevices.sessionHash, tokenHash));
   await getDb().update(authSessions).set({ revokedAt: new Date() }).where(and(
-    eq(authSessions.tokenHash, sessionTokenHash(header.slice(7))),
+    eq(authSessions.tokenHash, tokenHash),
     isNull(authSessions.revokedAt),
   ));
 }
 
 export async function revokeUserSessions(userId: number) {
+  await getDb().delete(pushDevices).where(eq(pushDevices.userId, userId));
   await getDb().update(authSessions).set({ revokedAt: new Date() }).where(and(
     eq(authSessions.userId, userId),
     isNull(authSessions.revokedAt),

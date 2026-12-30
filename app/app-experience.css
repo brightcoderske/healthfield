@@ -1,0 +1,17 @@
+.notification-card{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fff}
+.notification-card>svg{flex:none;width:22px;height:22px;color:var(--pink)}
+.notification-card>span{flex:1;min-width:0;display:grid;gap:2px}
+.notification-card strong{font-size:14px}
+.notification-card small{font-size:12px;line-height:1.4;color:#6b6272}
+.notification-card button{flex:none;min-height:40px;padding:0 16px;border:0;border-radius:999px;background:#8b238e;color:#fff;font-weight:700;font-size:13px}
+.notification-card button:disabled{opacity:.6}
+.account-delete-link{display:block;margin:24px auto 8px;padding:12px;width:max-content;font-size:13px;color:#6b6272;text-decoration:underline}
+.delete-account form{display:grid;gap:14px;margin-top:20px;max-width:380px}
+.delete-account label{display:grid;gap:6px;font-weight:600}
+.delete-account input{min-height:48px;padding:0 14px;border:1px solid #cfc6d6;border-radius:12px;font-size:16px}
+.delete-account [role=alert]{margin:0;color:#b3142d}
+textarea{font-family:inherit}
+.delete-account button,.delete-account-link{display:inline-grid;place-items:center;min-height:48px;padding:0 22px;border:0;border-radius:999px;background:#b3142d;color:#fff;font-weight:700}
+.delete-account-link{margin-top:12px;background:#8b238e}
+body:has(.app-nav){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+@media (min-width:821px){.app-nav{display:none}}

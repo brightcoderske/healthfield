@@ -11,6 +11,7 @@ import {
 import { PrescriptionAddButton } from "@/app/prescription-add-button";
 import { AccountTabs } from "./account-tabs";
 import { AccountList } from "./account-list";
+import { NotificationCard } from "./notification-card";
 import { consultationStatusLabels, type ConsultationStatus } from "@/lib/consultation-workflow";
 import type { ConsultationSummary } from "./consultations/types";
 
@@ -92,6 +93,7 @@ export default async function AccountPage() {
           { id: "consultations", label: "My consultations", detail: countLabel(consultations.length, "consultation") },
         ]}
       />
+      <NotificationCard />
       <section className="account-orders account-table" id="orders">
         <div>
           <h2>My orders</h2>
@@ -275,6 +277,7 @@ export default async function AccountPage() {
           ))}
         </div>
       </section>
+      <Link className="account-delete-link" href="/account/delete">Delete my account</Link>
     </main>
   );
 }

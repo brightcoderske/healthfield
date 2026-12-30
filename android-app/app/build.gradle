@@ -1,0 +1,40 @@
+plugins { id "com.android.application" }
+
+// The signing key lives outside git, in ../android-signing (see README.md).
+def signingFile = rootProject.file("../android-signing/signing.properties")
+def signing = new Properties()
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace = "ke.co.healthfieldpharmacy.app"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "ke.co.healthfieldpharmacy.app"
+        minSdk = 24
+        targetSdk = 37
+        versionCode = 2
+        versionName = "2.0.0"
+    }
+    signingConfigs {
+        if (signingFile.exists()) release {
+            storeFile = rootProject.file("../android-signing/${signing.storeFile}")
+            storePassword = signing.storePassword
+            keyAlias = signing.keyAlias
+            keyPassword = signing.storePassword
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt")
+            if (signingFile.exists()) signingConfig = signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies { implementation "com.google.androidbrowserhelper:androidbrowserhelper:2.8.0" }

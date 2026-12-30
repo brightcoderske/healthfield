@@ -29,7 +29,7 @@
     "test:thermal-receipt": "node --experimental-strip-types --test lib/thermal-receipt.test.ts",
     "test:campaign-merge": "node --experimental-strip-types --test lib/campaign-merge.test.ts",
     "test:sms-templates": "node --experimental-strip-types --test lib/sms-templates.test.ts",
-    "test:notification-events": "node --experimental-strip-types --test lib/notification-events.test.ts",
+    "test:notification-events": "node --experimental-strip-types --test lib/notification-events.test.ts lib/push-messages.test.ts",
     "test:checkout-token": "node --experimental-strip-types --test lib/checkout-token.test.ts",
     "test:prescription-files": "node --experimental-strip-types --test api-service/src/prescription-files.test.ts",
     "smoke:api": "node scripts/smoke-api.mjs",
@@ -82,6 +82,7 @@
     "react-dom": "19.2.6",
     "sanitize-html": "2.17.0",
     "sharp": "^0.35.3",
+    "web-push": "^4.0.0",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -93,6 +94,7 @@
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
     "@types/sanitize-html": "2.16.0",
+    "@types/web-push": "^3.6.4",
     "drizzle-kit": "0.31.10",
     "esbuild": "0.25.9",
     "eslint": "9.39.4",

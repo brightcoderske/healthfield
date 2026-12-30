@@ -870,3 +870,22 @@ export const vatRemittances = mysqlTable("vat_remittances", {
   remittedBy: int("remitted_by").notNull().references(() => users.id),
   ...timestamps,
 });
+
+/** Phones and browsers a customer has allowed to receive notifications (see api-service/src/push.ts). */
+export const pushDevices = mysqlTable("push_devices", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  sessionHash: varchar("session_hash", { length: 64 }).notNull(),
+  endpointHash: varchar("endpoint_hash", { length: 64 }).notNull(),
+  endpoint: varchar("endpoint", { length: 1000 }).notNull(),
+  p256dh: varchar("p256dh", { length: 200 }).notNull(),
+  auth: varchar("auth", { length: 100 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [uniqueIndex("push_devices_endpoint_unique").on(table.endpointHash), index("push_devices_session_idx").on(table.sessionHash)]);
+
+/** One row: the key pair that signs notifications, made the first time it is needed. */
+export const pushKeys = mysqlTable("push_keys", {
+  id: int("id").primaryKey(),
+  publicKey: varchar("public_key", { length: 200 }).notNull(),
+  privateKey: varchar("private_key", { length: 100 }).notNull(),
+});
