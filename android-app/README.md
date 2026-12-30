@@ -29,6 +29,8 @@ gradlew.bat assembleRelease bundleRelease
 - `app/build/outputs/apk/release/app-release.apk`: to install on a phone
 - `app/build/outputs/bundle/release/app-release.aab`: to upload to Google Play
 
+Copies of the latest build are kept in `builds/`, which git ignores.
+
 ## After the first upload to Google Play
 
 Google signs the app again with its own key. Copy the SHA-256 fingerprint from Play Console
