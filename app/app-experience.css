@@ -22,4 +22,6 @@ html[data-app=ios] .approved-app{padding-bottom:12px}
 html[data-app=ios] .approved-services{bottom:14px}
 html[data-app=ios] .approved-services-overlay{bottom:73px}
 html[data-app=ios] .back-to-top{bottom:76px}
+/* iPhone zooms in on a field with smaller letters, and the page then stays wider than the screen. */
+html[data-app=ios] :is(input:not([type=checkbox],[type=radio],.two-factor-code-input),select,textarea){font-size:16px!important}
 }

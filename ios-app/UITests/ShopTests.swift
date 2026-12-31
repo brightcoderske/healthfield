@@ -84,10 +84,30 @@ final class ShopTests: XCTestCase {
         see(greeting)
     }
 
+    /// Home shows other products every few seconds, so one can be replaced just as it is tapped.
+    private func openProduct(_ name: String) {
+        menu("Home").tap()
+        for _ in 0..<4 {
+            see(text("View \(name)"), 60).tap()
+            if text("Share \(name)").waitForExistence(timeout: 10) { return }
+        }
+        XCTFail("\(name) did not open")
+    }
+
+    /// Tries the back swipe in several ways, and writes down which one worked.
+    private func swipeBack(to next: XCUIElement) {
+        for (way, x, hold, speed) in [("edge", 0.0, 0.05, XCUIGestureVelocity.default), ("edge fast", 0.0, 0.0, .fast), ("near edge", 0.02, 0.05, .default), ("edge slow", 0.0, 0.1, .slow)] {
+            control("note?text=swipe-\(way.replacingOccurrences(of: " ", with: "-"))")
+            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.7)).press(forDuration: hold, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.7)), withVelocity: speed, thenHoldForDuration: 0)
+            if next.waitForExistence(timeout: 8) { control("note?text=worked"); return }
+        }
+        XCTFail("Swiping back did nothing")
+    }
+
     /// Ends in the cart, with at least one thing in it.
     private func openCart() {
-        menu("Home").tap()
-        see(text("Add Vitamin C")).tap()
+        openProduct("Vitamin C")
+        web.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Add' AND label CONTAINS[c] 'to cart'")).firstMatch.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cart ('")).firstMatch.waitForExistence(timeout: 15), "The menu does not count the cart")
         menu("Cart").tap()
         see(text("Proceed to checkout"))
@@ -118,9 +138,9 @@ final class ShopTests: XCTestCase {
         openCart()
         XCTAssertEqual(menu("Cart").label, "Cart (1)")
         picture("04-cart")
-        // Swiping from the left edge goes back.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.65)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.65)), withVelocity: .fast, thenHoldForDuration: 0)
-        see(text("Add Vitamin C"))
+        // Swiping from the left edge goes back, one page at a time.
+        swipeBack(to: text("Share Vitamin C"))
+        swipeBack(to: text("Featured products"))
         XCTAssertTrue(menu("Home").isSelected)
     }
 
@@ -192,7 +212,7 @@ final class ShopTests: XCTestCase {
         picture("11-choose-a-photo")
         app.descendants(matching: .any)["Photo Library"].firstMatch.tap()
         let photo = see(app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch, 30)
-        photo.tap()
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         for name in ["Add", "Done", "Choose"] where app.navigationBars.buttons[name].exists { app.navigationBars.buttons[name].tap(); break }
         see(web.buttons["Send for review"])
         sleep(2)
@@ -232,7 +252,7 @@ final class ShopTests: XCTestCase {
         sleep(1)
         control("face?value=0")
         sleep(2)
-        if phone.buttons["Cancel"].exists { phone.buttons["Cancel"].tap() }
+        if phone.buttons["Cancel"].firstMatch.exists { phone.buttons["Cancel"].firstMatch.tap() }
         see(app.buttons["Unlock"])
         XCTAssertFalse(text("Hello, Amina").isHittable)
         picture("15-locked")
@@ -299,8 +319,8 @@ final class ShopTests: XCTestCase {
 
     func test10Share() {
         start()
-        see(text("View Panadol")).tap()
-        see(text("Share Panadol")).tap()
+        openProduct("Panadol")
+        text("Share Panadol").tap()
         see(web.buttons["More apps"]).tap()
         let sheet = app.otherElements["ActivityListView"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 10) || phone.otherElements["ActivityListView"].exists, "The phone's share sheet did not open")
@@ -321,9 +341,11 @@ final class ShopTests: XCTestCase {
         name.tap()
         name.typeText("Wanjiku")
         picture("22-keyboard")
+        XCTAssertLessThanOrEqual(name.frame.maxX, app.frame.maxX, "The page zoomed in while typing")
         web.links.matching(NSPredicate(format: "label CONTAINS[c] 'terms'")).firstMatch.tap()
         see(app.navigationBars.buttons["Done"])
-        sleep(2)
+        see(app.navigationBars.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'terms'")).firstMatch)
+        XCTAssertTrue(app.activityIndicators.firstMatch.waitForNonExistence(timeout: 30))
         picture("23-terms")
         app.navigationBars.buttons["Done"].tap()
         // What was typed is still there.

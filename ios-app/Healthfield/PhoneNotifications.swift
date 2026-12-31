@@ -70,7 +70,12 @@ final class PhoneNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func received(token: Data?) { finish(token.map { $0.map { String(format: "%02x", $0) }.joined() }) }
 
-    private func finish(_ token: String?) {
+    private func finish(_ answer: String?) {
+        var token = answer
+        #if DEBUG
+        // GitHub's simulators get no answer from Apple. The tests then carry on with a made-up token: -testToken abab12
+        if token == nil, !waiting.isEmpty { token = store.string(forKey: "testToken") }
+        #endif
         if let token { store.set(token, forKey: "token") }
         let everyone = waiting
         waiting = []

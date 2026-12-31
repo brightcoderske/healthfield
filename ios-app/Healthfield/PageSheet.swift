@@ -5,6 +5,7 @@ import WebKit
 final class PageSheet: UIViewController, WKNavigationDelegate {
     private let url: URL
     private lazy var web = WKWebView(frame: .zero, configuration: ShopViewController.configuration())
+    private let waiting = UIActivityIndicatorView(style: .large)
     private var titleObserver: NSKeyValueObservation?
 
     init(url: URL) {
@@ -21,12 +22,18 @@ final class PageSheet: UIViewController, WKNavigationDelegate {
         navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in self?.dismiss(animated: true) })
         web.navigationDelegate = self
         web.translatesAutoresizingMaskIntoConstraints = false
+        waiting.translatesAutoresizingMaskIntoConstraints = false
+        waiting.color = .brand
+        waiting.startAnimating()
         view.addSubview(web)
+        view.addSubview(waiting)
         NSLayoutConstraint.activate([
             web.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             web.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             web.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            waiting.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            waiting.centerYAnchor.constraint(equalTo: view.centerYAnchor),
         ])
         titleObserver = web.observe(\.title) { [weak self] web, _ in
             self?.title = web.title?.components(separatedBy: " | ").first
@@ -48,6 +55,8 @@ final class PageSheet: UIViewController, WKNavigationDelegate {
             return .cancel
         }
     }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) { waiting.stopAnimating() }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation?, withError error: Error) {
         let error = error as NSError

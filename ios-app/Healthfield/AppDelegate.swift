@@ -13,11 +13,6 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        #if DEBUG
-        NSLog("Healthfield notifications: Apple gave no token: %@", String(describing: error))
-        // Some simulators cannot reach Apple. The tests then carry on with a made-up token: -testToken
-        if let made = UserDefaults.standard.string(forKey: "testToken") { return PhoneNotifications.shared.received(token: Data(made.utf8)) }
-        #endif
         PhoneNotifications.shared.received(token: nil)
     }
 }

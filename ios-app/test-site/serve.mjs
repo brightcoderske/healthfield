@@ -44,6 +44,7 @@ let mode = "up";
 const face = (event) => run("xcrun", ["simctl", "spawn", "booted", "notifyutil", ...event]);
 const controls = {
   async mode({ value }) { mode = ["down", "busy"].includes(value) ? value : "up"; return mode; },
+  async note({ text }) { console.log("App:", text); },
   async devices() { return (await db.query("SELECT endpoint FROM push_devices"))[0].map((row) => new URL(row.endpoint).host).join(); },
   async order({ number }) { return (await db.query("SELECT status FROM orders WHERE order_number = ?", [number]))[0][0]?.status; },
   async screenshot({ name }, picture) {
