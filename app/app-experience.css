@@ -23,5 +23,7 @@ html[data-app=ios] .approved-services{bottom:14px}
 html[data-app=ios] .approved-services-overlay{bottom:73px}
 html[data-app=ios] .back-to-top{bottom:76px}
 /* iPhone zooms in on a field with smaller letters, and the page then stays wider than the screen. */
-html[data-app=ios] :is(input:not([type=checkbox],[type=radio],.two-factor-code-input),select,textarea){font-size:16px!important}
+html[data-app=ios] :is(input:not([type=checkbox],[type=radio],[type=file],.two-factor-code-input),select,textarea){font-size:16px!important}
+html[data-app=ios] .prescription-upload-page{grid-template-columns:minmax(0,1fr)}
+html[data-app=ios] .prescription-upload-page input{width:100%;min-width:0;box-sizing:border-box}
 }

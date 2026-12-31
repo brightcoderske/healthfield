@@ -47,11 +47,11 @@ jobs:
       matrix:
         include:
           - part: shopping
-            tests: test02MenuAndCart test08NoConnection test10Share
+            tests: test01Opening test02MenuAndCart test08NoConnection test10Share
           - part: account
-            tests: test05Notifications test11SignOutThenTerms
+            tests: test03SignInLastsAfterClosing test04OrderAndQuestion test05Notifications test11SignOutThenTerms test12StaffAreSentToTheWebsite
           - part: phone
-            tests: test06Prescription test07FaceID
+            tests: test06Prescription test07FaceID test09CheckoutLocation
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIMULATOR: iPhone 17

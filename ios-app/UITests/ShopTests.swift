@@ -33,7 +33,7 @@ final class ShopTests: XCTestCase {
             answer = data.flatMap { String(data: $0, encoding: .utf8) } ?? "no answer: \(String(describing: error))"
             answered.fulfill()
         }.resume()
-        wait(for: [answered], timeout: 30)
+        wait(for: [answered], timeout: 90)
         return answer
     }
 
@@ -76,8 +76,8 @@ final class ShopTests: XCTestCase {
 
     private func signInIfNeeded() {
         menu("Account").tap()
-        let greeting = text("Hello, Amina")
-        if greeting.waitForExistence(timeout: 8) { return }
+        let greeting = text("Hello, Amina"), password = web.secureTextFields.firstMatch
+        for _ in 0..<30 where !password.exists { if greeting.waitForExistence(timeout: 1) { return } }
         signIn("customer@example.test")
         see(text("Panadol"))
         menu("Account").tap()
@@ -97,7 +97,7 @@ final class ShopTests: XCTestCase {
     /// Ends in the cart, with at least one thing in it.
     private func openCart() {
         openProduct("Vitamin C")
-        web.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Add' AND label CONTAINS[c] 'to cart'")).firstMatch.tap()
+        web.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Add' AND label CONTAINS[c] 'to cart'")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cart ('")).firstMatch.waitForExistence(timeout: 15), "The menu does not count the cart")
         menu("Cart").tap()
         see(text("Proceed to checkout"))
@@ -212,8 +212,14 @@ final class ShopTests: XCTestCase {
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         for name in ["Add", "Done", "Choose"] where app.navigationBars.buttons[name].exists { app.navigationBars.buttons[name].tap(); break }
         see(web.buttons["Send for review"])
+        see(web.buttons.matching(NSPredicate(format: "value CONTAINS[c] '.jp'")).firstMatch)
         sleep(2)
-        web.buttons["Send for review"].tap()
+        let send = web.buttons["Send for review"]
+        XCTAssertLessThanOrEqual(send.frame.maxX, app.frame.maxX, "The page is wider than the screen")
+        picture("12-ready-to-send")
+        send.tap()
+        // The list of photos may still be closing, and then takes the tap.
+        if !text("Track this request").waitForExistence(timeout: 20), send.exists { send.tap() }
         see(text("Track this request"), 40)
         picture("12-prescription-sent")
         text("Track this request").tap()
@@ -249,7 +255,7 @@ final class ShopTests: XCTestCase {
         sleep(2)
         if phone.buttons["Cancel"].firstMatch.exists { phone.buttons["Cancel"].firstMatch.tap() }
         see(app.buttons["Unlock"])
-        XCTAssertFalse(text("Hello, Amina").isHittable)
+        XCTAssertFalse(text("Hello, Amina").exists, "The screen reader can read a locked account")
         picture("15-locked")
         app.buttons["Unlock"].tap()
         showFace(until: app.staticTexts["Your account is locked"], isGone: true)

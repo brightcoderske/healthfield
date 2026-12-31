@@ -10,6 +10,9 @@ final class MessageView: UIView {
     private let main = UIButton(configuration: .filled())
     private let second = UIButton(configuration: .plain())
     var mainAction: (() -> Void)?
+    /// What this covers. The screen reader must not read it out while it is covered.
+    weak var covered: UIView?
+    override var isHidden: Bool { didSet { covered?.accessibilityElementsHidden = !isHidden } }
     var secondAction: (() -> Void)?
 
     override init(frame: CGRect) {

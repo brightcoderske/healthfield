@@ -67,6 +67,7 @@ final class ShopViewController: UIViewController {
         problem.mainAction = { [weak self] in self?.tryAgain() }
         cover.mainAction = { [weak self] in self?.askToUnlock() }
         cover.secondAction = { [weak self] in self?.choose(.home) }
+        cover.covered = web
         problem.isHidden = true
         cover.isHidden = true
 
