@@ -55,7 +55,12 @@ const nextConfig = {
       { source: "/:path*", headers: securityHeaders },
       // Phones must always be offered the newest worker, or an old one would keep running.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
+      // The till checks this page for a new version of itself, so no copy on the way may answer for it.
+      { source: "/pos", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
       { source: "/offline.html", headers: [{ key: "Cache-Control", value: "no-cache" }] },
+      { source: "/pos.webmanifest", headers: [{ key: "Content-Type", value: "application/manifest+json" }, { key: "Cache-Control", value: "no-cache" }] },
+      // The till prints a receipt from a hidden frame, which the rule for every page above would leave empty.
+      { source: "/:area(admin|staff)/receipts/orders/:id", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }, { key: "Content-Security-Policy", value: "frame-ancestors 'self'" }] },
       { source: "/manifest.webmanifest", headers: [{ key: "Content-Type", value: "application/manifest+json" }, { key: "Cache-Control", value: "no-cache" }] },
       { source: "/.well-known/assetlinks.json", headers: [{ key: "Content-Type", value: "application/json" }, { key: "Cache-Control", value: "no-cache" }] },
       {

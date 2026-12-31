@@ -87,6 +87,8 @@ export type ThermalReceiptProps = {
   vatLabel: string;
   barcodeDataUrl?: string | null;
   logoDataUrl?: string | null;
+  /** Extra line under the payment status, used by a receipt the till prints without internet. */
+  notice?: string;
 };
 
 export function paymentMethodLabel(method: string) {

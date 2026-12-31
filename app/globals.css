@@ -2966,7 +2966,11 @@ to{transform:rotate(360deg);}
 /* The till's "Hide menu" button (app/pos/pos-workspace.tsx) sets this on <html>: the admin or staff menu
    steps aside and the till takes the whole width. Leaving the till removes it. */
 html.pos-menu-hidden .admin-shell{grid-template-columns:1fr;}
-html.pos-menu-hidden .admin-sidebar{display:none;}
+html.pos-menu-hidden .admin-sidebar,
+html.pos-menu-hidden .admin-mobile-nav,
+html.pos-menu-hidden .admin-back-to-top{display:none;}
+html.pos-menu-hidden .admin-shell,
+html.pos-menu-hidden .admin-layout-content{padding-bottom:0;}
 html.pos-menu-hidden .admin-main{padding:14px;}
 
 /* Unmatched payments: 50 to a page (app/admin/unmatched-payments/unmatched-payments-manager.tsx). */

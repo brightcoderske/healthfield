@@ -1,6 +1,6 @@
-export type PosBranch = { id: number; name: string; code: string };
+export type PosBranch = { id: number; name: string; code: string; phone?: string; address?: string };
 export type PosTill = { id: number; branchId: number; name: string; code: string; mpesaTillNumber: string | null };
-export type PosProduct = { id: number; name: string; sku: string; barcode: string | null; brand: string | null; packSize: string | null; imageUrl: string | null; price: number; discountPrice: number | null };
+export type PosProduct = { id: number; name: string; sku: string; barcode: string | null; brand: string | null; packSize: string | null; imageUrl: string | null; price: number; discountPrice: number | null; prescriptionRequired?: boolean; categoryId?: number };
 export type PosStock = { branchId: number; productId: number; available: number; reorderLevel: number };
 export type PosSession = { id: number; sessionNumber: string; branchId: number; tillId: number; branchName: string; tillName: string; openingFloat: number; openingCash: number; openedAt: string };
 export type HeldSale = { id: number; label: string; customerName: string | null; phone: string | null; email: string | null; cart: Array<{ productId: number; quantity: number }>; discountAmount: number; heldAt: string };
@@ -9,6 +9,10 @@ export type PosTotals = { sales: number; profit: number; cashSales: number; mpes
 export type PosCashier = { id: number; name: string; role: string; branchId?: number | null };
 export type PosSupplier = { id: number; name: string; phone: string | null; lastReceivedAt: string | null };
 export type PosWorkspaceData = {
+  /** When the server began reading these figures, by its own clock. */
+  readAt?: number;
+  /** Main categories only; every product carries the one it belongs under. */
+  categories?: Array<{ id: number; name: string }>;
   cashier: PosCashier;
   cashiers?: PosCashier[];
   branches: PosBranch[];
@@ -27,6 +31,8 @@ export type PosWorkspaceData = {
   canEditPrices?: boolean;
   /** The browser Maps key for finding a delivery location; null when maps are not set up. */
   delivery?: { mapsApiKey: string | null };
+  /** For a receipt printed by the till itself, without internet. */
+  business?: { pharmacyName: string; phone: string | null; address: string | null; licenceNumber: string | null; taxNumber: string | null } | null;
 };
 
 export type PosReport = {

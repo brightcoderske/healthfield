@@ -19,7 +19,7 @@ function ReceiptSeparator({ strong = false }: { strong?: boolean }) {
   return <div className={strong ? "thermal-separator thermal-separator-strong" : "thermal-separator"} aria-hidden="true"/>;
 }
 
-export function ThermalReceipt({ order, items, payment, branch, business, servedBy, receiptNumber, vatLabel, barcodeDataUrl }: ThermalReceiptProps) {
+export function ThermalReceipt({ order, items, payment, branch, business, servedBy, receiptNumber, vatLabel, barcodeDataUrl, notice }: ThermalReceiptProps) {
   const paymentMethod = paymentMethodLabel(payment?.method || order.paymentMethod);
   const mpesaCode = paymentMethod.includes("M-Pesa") ? payment?.receiptNumber || order.paymentReference : null;
   const paid = order.paymentStatus === "PAID";
@@ -79,6 +79,7 @@ export function ThermalReceipt({ order, items, payment, branch, business, served
     <div className="thermal-grand-total"><span>{paid ? "TOTAL PAID" : "ORDER TOTAL"}</span><b><small>KSh</small>{money(paid ? order.amountPaid : order.total)}</b></div>
     <ReceiptSeparator strong/>
     <p className="thermal-payment-status">Payment status: <b>{order.paymentStatus.replaceAll("_", " ")}</b></p>
+    {notice ? <p className="thermal-payment-status">{notice}</p> : null}
 
     <footer className="thermal-receipt-footer">
       <h3>THANK YOU!</h3>

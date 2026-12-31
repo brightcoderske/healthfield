@@ -1,0 +1,18 @@
+{
+  "id": "/pos",
+  "name": "Healthfield POS",
+  "short_name": "Healthfield POS",
+  "description": "The Healthfield Pharmacy till. Sells with or without internet.",
+  "lang": "en-KE",
+  "start_url": "/pos",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#4a1556",
+  "theme_color": "#4a1556",
+  "categories": ["business"],
+  "icons": [
+    { "src": "/icons/pos-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/pos-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/pos-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

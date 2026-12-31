@@ -25,7 +25,13 @@ const partSchema = z.object({
   phone: z.string().trim().max(30).optional(),
 });
 
-function allocateDiscount<T extends { base: number }>(lines: T[], discount: number) {
+/** MySQL's "duplicate entry", also inside the error Drizzle wraps around it. */
+export function isDuplicateKey(error: unknown) {
+  const code = (value: unknown) => value && typeof value === "object" && "code" in value ? String(value.code) : "";
+  return code(error) === "ER_DUP_ENTRY" || (error instanceof Error && code(error.cause) === "ER_DUP_ENTRY");
+}
+
+export function allocateDiscount<T extends { base: number }>(lines: T[], discount: number) {
   const subtotal = lines.reduce((sum, line) => sum + line.base, 0);
   let allocated = 0;
   return lines.map((line, index) => {
@@ -62,8 +68,12 @@ export async function handlePosSale(request: Request) {
   if (new Set(methods).size !== methods.length) return json({ error: "Use each payment method only once in a split sale." }, { status: 400 });
   if (parsed.data.payments.length > 1 && !methods.includes("CASH")) return json({ error: "A split sale must combine cash with one M-PESA method." }, { status: 400 });
   const db = getDb();
-  const [duplicate] = await db.select({ id: orders.id, orderNumber: orders.orderNumber, total: orders.total, paymentStatus: orders.paymentStatus, paymentReference: orders.paymentReference }).from(orders).where(eq(orders.checkoutToken, parsed.data.checkoutToken)).limit(1);
-  if (duplicate) return json({ ok: true, id: duplicate.id, orderNumber: duplicate.orderNumber, total: Number(duplicate.total), paymentStatus: duplicate.paymentStatus, receiptNumber: duplicate.paymentReference, duplicate: true });
+  const alreadyRecorded = async () => {
+    const [duplicate] = await db.select({ id: orders.id, orderNumber: orders.orderNumber, total: orders.total, paymentStatus: orders.paymentStatus, paymentReference: orders.paymentReference }).from(orders).where(eq(orders.checkoutToken, parsed.data.checkoutToken)).limit(1);
+    return duplicate ? json({ ok: true, paid: duplicate.paymentStatus === "PAID", id: duplicate.id, orderNumber: duplicate.orderNumber, total: Number(duplicate.total), paymentStatus: duplicate.paymentStatus, receiptNumber: duplicate.paymentReference, duplicate: true }) : null;
+  };
+  const recorded = await alreadyRecorded();
+  if (recorded) return recorded;
 
   const productIds = [...new Set(parsed.data.items.map((item) => item.productId))];
   const catalog = await db.select().from(products).where(and(inArray(products.id, productIds), eq(products.isActive, true)));
@@ -211,6 +221,9 @@ export async function handlePosSale(request: Request) {
     const [latest] = await db.select({ paymentStatus: orders.paymentStatus, paymentReference: orders.paymentReference }).from(orders).where(eq(orders.id, created.orderId)).limit(1);
     return json({ ok: true, paid: latest.paymentStatus === "PAID", paymentStatus: latest.paymentStatus, id: created.orderId, checkoutToken: parsed.data.checkoutToken, orderNumber: created.orderNumber, total, change: change || 0, receiptNumber: latest.paymentReference, message: messages.join(" ") || "Waiting for payment confirmation." }, { status: latest.paymentStatus === "PAID" ? 201 : 202 });
   } catch (error) {
+    // The same sale arriving twice at the same moment (a retry on a bad connection): the second finds the first.
+    const recordedNow = isDuplicateKey(error) ? await alreadyRecorded() : null;
+    if (recordedNow) return recordedNow;
     const message = error instanceof Error ? error.message : "POS sale could not be completed.";
     console.error("POS sale failed", error);
     return json({ error: message }, { status: message.startsWith("Insufficient stock") ? 409 : 500 });

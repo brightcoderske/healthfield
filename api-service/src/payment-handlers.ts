@@ -65,7 +65,8 @@ async function finalizePosInventory(tx: DatabaseTransaction, orderId: number, ac
   }
   for (const plan of plans) {
     await tx.update(branchInventory).set({
-      quantityAvailable: plan.stock.quantityAvailable - plan.item.quantity,
+      // Only a sale made without internet can hold more than the count; the goods are gone, the count stops at zero.
+      quantityAvailable: Math.max(0, plan.stock.quantityAvailable - plan.item.quantity),
       quantityReserved: plan.reserved ? plan.stock.quantityReserved - plan.item.quantity : plan.stock.quantityReserved,
       updatedBy: actorId,
     }).where(eq(branchInventory.id, plan.stock.id));
@@ -224,6 +225,30 @@ export async function reconcileManualPaymentFromIncoming(transactionId: number) 
     return { paid: false, candidate: null };
   }
   return { paid: true, candidate };
+}
+
+/**
+ * Confirms an M-Pesa code typed at a till that had no internet, only against the payment with exactly that
+ * code. Never by amount: the sale is old by now, and another customer may have paid the same since.
+ */
+export async function settlePaymentByExactReceipt(transactionId: number): Promise<{ paid: boolean; problem?: string }> {
+  const db = getDb();
+  const [payment] = await db.select().from(paymentTransactions).where(eq(paymentTransactions.id, transactionId)).limit(1);
+  if (!payment?.receiptNumber) return { paid: payment?.status === "PAID" };
+  const [incoming] = await db.select().from(mpesaIncomingPayments).where(eq(mpesaIncomingPayments.receiptNumber, payment.receiptNumber)).limit(1);
+  if (!incoming) {
+    void requestKnownTransactionStatus(payment.id).catch((error) => console.warn("Transaction Status request could not be started", { transactionId: payment.id, error }));
+    return { paid: false };
+  }
+  if (incoming.matchedTransactionId && incoming.matchedTransactionId !== payment.id) return { paid: false, problem: `M-PESA code ${payment.receiptNumber} has already been used for another sale.` };
+  if (Math.abs(Number(incoming.amount) - Number(payment.amount)) > 0.001) return { paid: false, problem: `Safaricom received KES ${Number(incoming.amount).toLocaleString("en-KE")} for ${payment.receiptNumber}, but this sale expects KES ${Number(payment.amount).toLocaleString("en-KE")}.` };
+  try {
+    await markPaymentPaid(payment.id, { receiptNumber: incoming.receiptNumber, amount: Number(incoming.amount), phone: incoming.phone, providerPayload: incoming.providerPayload || undefined, incomingPaymentId: incoming.id });
+    return { paid: true };
+  } catch (error) {
+    console.error("An offline till payment could not be completed", { transactionId: payment.id, error });
+    return { paid: false };
+  }
 }
 
 async function paymentStatus(checkoutToken: string) {

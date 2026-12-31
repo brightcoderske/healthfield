@@ -20,6 +20,7 @@ import { mpesaConfiguration, setMpesaTokenStore } from "./mpesa";
 import { handleDailyReportSend, runDailyReportIfDue } from "./daily-report";
 import { handlePosExpenses, handlePosHeldSales, handlePosReports, handlePosSessions, handlePosStockReceipts, posWorkspaceState } from "./pos";
 import { handleVatRemittances } from "./vat";
+import { handlePosOfflineSale, handlePosOfflineSetAside } from "./pos-offline-sale";
 import { handlePosSale } from "./pos-sale";
 import { finalizeExpiredPaymentCancellations, handleC2bConfirmation, handleC2bRegistration, handleC2bVerification, handleIncomingPaymentMatch, handleIncomingPaymentsDelete, handleManualPayment, handlePaymentCancel, handlePaymentReconcile, handlePaymentRetry, handlePaymentReview, handlePaymentStatus, handlePosIncomingPaymentConfirm, handlePullTransactionsNotification, handlePullTransactionsRecovery, handleStkNotification, handleTransactionStatusResult, handleTransactionStatusTimeout, reconcilePendingStkPayments, recoverMissedMpesaPayments } from "./payment-handlers";
 import {
@@ -189,6 +190,8 @@ async function route(request: Request, ip: string): Promise<Response> {
   if (url.pathname === "/v1/pos/stock-receipts") return responseOf(handlePosStockReceipts(request));
   const posStockReceiptImage = url.pathname.match(/^\/v1\/pos\/stock-receipts\/(\d+)\/image$/);
   if (posStockReceiptImage) return responseOf(handlePosStockReceipts(request, Number(posStockReceiptImage[1]), true));
+  if (url.pathname === "/v1/pos/offline-sales") return responseOf(handlePosOfflineSale(request));
+  if (url.pathname === "/v1/pos/offline-sales/set-aside") return responseOf(handlePosOfflineSetAside(request));
   if (url.pathname === "/v1/pos/reports") return responseOf(handlePosReports(request));
   if (url.pathname === "/v1/vat/remittances") return responseOf(handleVatRemittances(request));
   const incomingPaymentMatch = url.pathname.match(/^\/v1\/payments\/incoming\/(\d+)\/match$/);

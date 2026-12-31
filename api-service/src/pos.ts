@@ -4,7 +4,7 @@ import path from "node:path";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  activityLogs, branches, branchInventory, orderItems, orders, paymentTransactions,
+  activityLogs, branches, branchInventory, categories, orderItems, orders, paymentTransactions,
   posExpenses, posHeldSales, posSessions, posStockReceiptItems, posStockReceipts, posSuppliers,
   posTills, productBatches, products, siteSettings, users,
 } from "../../db/schema";
@@ -52,10 +52,12 @@ export async function posWorkspaceState(request: Request) {
   const db = getDb();
   const branchCondition = auth.session.role === "STAFF" ? eq(branches.id, auth.session.homeBranchId!) : eq(branches.isActive, true);
   const stockCondition = auth.session.role === "STAFF" ? eq(branchInventory.branchId, auth.session.homeBranchId!) : undefined;
-  const [branchRows, tillRows, productRows, stockRows, sessions, settingsRows, cashierRows, supplierRows] = await Promise.all([
-    db.select({ id: branches.id, name: branches.name, code: branches.code }).from(branches).where(and(eq(branches.isActive, true), branchCondition)).orderBy(asc(branches.name)),
+  // Before anything is read: a till uses it to tell which of its own sales these stock figures already include.
+  const readAt = Date.now();
+  const [branchRows, tillRows, productRows, stockRows, sessions, settingsRows, cashierRows, supplierRows, categoryRows] = await Promise.all([
+    db.select({ id: branches.id, name: branches.name, code: branches.code, phone: branches.phone, address: branches.address }).from(branches).where(and(eq(branches.isActive, true), branchCondition)).orderBy(asc(branches.name)),
     db.select({ id: posTills.id, branchId: posTills.branchId, name: posTills.name, code: posTills.code, mpesaTillNumber: posTills.mpesaTillNumber }).from(posTills).where(eq(posTills.isActive, true)).orderBy(asc(posTills.name)),
-    db.select({ id: products.id, name: products.name, sku: products.sku, barcode: products.barcode, brand: products.brand, packSize: products.packSize, imageUrl: products.imageUrl, price: products.price, discountPrice: products.discountPrice }).from(products).where(eq(products.isActive, true)).orderBy(asc(products.name)),
+    db.select({ id: products.id, name: products.name, sku: products.sku, barcode: products.barcode, brand: products.brand, packSize: products.packSize, imageUrl: products.imageUrl, price: products.price, discountPrice: products.discountPrice, prescriptionRequired: products.prescriptionRequired, categoryId: products.categoryId }).from(products).where(eq(products.isActive, true)).orderBy(asc(products.name)),
     db.select({ branchId: branchInventory.branchId, productId: branchInventory.productId, available: sql<number>`${branchInventory.quantityAvailable} - ${branchInventory.quantityReserved}`, reorderLevel: branchInventory.reorderLevel }).from(branchInventory).where(stockCondition),
     db.select({
       id: posSessions.id, sessionNumber: posSessions.sessionNumber, branchId: posSessions.branchId, tillId: posSessions.tillId,
@@ -63,9 +65,10 @@ export async function posWorkspaceState(request: Request) {
       openedAtUnix: sql<number>`unix_timestamp(${posSessions.openedAt})`, branchName: branches.name, tillName: posTills.name,
     }).from(posSessions).innerJoin(branches, eq(branches.id, posSessions.branchId)).innerJoin(posTills, eq(posTills.id, posSessions.tillId))
       .where(and(eq(posSessions.userId, auth.session.userId), eq(posSessions.status, "OPEN"))).orderBy(desc(posSessions.openedAt)).limit(1),
-    db.select({ posCashEnabled: siteSettings.posCashEnabled, posMpesaEnabled: siteSettings.posMpesaEnabled, posManualEnabled: siteSettings.posManualEnabled, mpesaTillNumber: siteSettings.mpesaTillNumber, mpesaAccountName: siteSettings.mpesaAccountName, vatEnabled: siteSettings.vatEnabled, vatRate: siteSettings.vatRate }).from(siteSettings).limit(1),
+    db.select({ posCashEnabled: siteSettings.posCashEnabled, posMpesaEnabled: siteSettings.posMpesaEnabled, posManualEnabled: siteSettings.posManualEnabled, mpesaTillNumber: siteSettings.mpesaTillNumber, mpesaAccountName: siteSettings.mpesaAccountName, vatEnabled: siteSettings.vatEnabled, vatRate: siteSettings.vatRate, pharmacyName: siteSettings.pharmacyName, phone: siteSettings.phone, address: siteSettings.address, licenceNumber: siteSettings.licenceNumber, taxNumber: siteSettings.taxNumber }).from(siteSettings).limit(1),
     db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName, role: users.role, branchId: users.homeBranchId }).from(users).where(and(inArray(users.role, ["STAFF", "ADMIN", "SUPER_ADMIN"]), eq(users.isActive, true))).orderBy(asc(users.firstName), asc(users.lastName)),
     db.select({ id: posSuppliers.id, name: posSuppliers.name, phone: posSuppliers.phone, lastReceivedAtUnix: sql<number | null>`unix_timestamp(${posSuppliers.lastReceivedAt})` }).from(posSuppliers).orderBy(asc(posSuppliers.name)),
+    db.select({ id: categories.id, parentId: categories.parentId, name: categories.name }).from(categories).orderBy(asc(categories.displayOrder), asc(categories.name)),
   ]);
   const active = sessions[0] ?? null;
   const [held, expenses, totals] = active ? await Promise.all([
@@ -74,14 +77,23 @@ export async function posWorkspaceState(request: Request) {
     posSessionSummary(active.id),
   ]) : [[], [], null];
   const tillIds = new Set(branchRows.map((branch) => branch.id));
+  // The till shows main categories only, so each product goes under the topmost one above it.
+  const categoryById = new Map(categoryRows.map((category) => [category.id, category]));
+  const mainCategory = (id: number) => {
+    let category = categoryById.get(id);
+    for (let depth = 0; category?.parentId && categoryById.has(category.parentId) && depth < 10; depth += 1) category = categoryById.get(category.parentId);
+    return category?.id ?? id;
+  };
   const settings = settingsRows[0];
   const activeTillNumber = active ? tillRows.find((till) => till.id === active.tillId)?.mpesaTillNumber || null : null;
   return json({
+    readAt,
+    categories: categoryRows.filter((category) => mainCategory(category.id) === category.id).map(({ id, name }) => ({ id, name })),
     cashier: { id: auth.session.userId, name: auth.session.firstName, role: auth.session.role },
     cashiers: cashierRows.map((cashier) => ({ id: cashier.id, name: `${cashier.firstName} ${cashier.lastName}`.trim(), role: cashier.role, branchId: cashier.branchId })),
     branches: branchRows,
     tills: tillRows.filter((till) => tillIds.has(till.branchId)),
-    products: productRows.map((product) => ({ ...product, imageUrl: publicImageUrl(product.imageUrl), price: Number(product.price), discountPrice: product.discountPrice === null ? null : Number(product.discountPrice) })),
+    products: productRows.map((product) => ({ ...product, categoryId: mainCategory(product.categoryId), imageUrl: publicImageUrl(product.imageUrl), price: Number(product.price), discountPrice: product.discountPrice === null ? null : Number(product.discountPrice) })),
     suppliers: supplierRows.map((supplier) => ({ id: supplier.id, name: supplier.name, phone: supplier.phone, lastReceivedAt: supplier.lastReceivedAtUnix === null ? null : new Date(Number(supplier.lastReceivedAtUnix) * 1000).toISOString() })),
     stock: stockRows.map((row) => ({ ...row, available: Number(row.available) })),
     activeSession: active ? { ...active, openingFloat: Number(active.openingFloat), openingCash: Number(active.openingCash), openedAt: new Date(Number(active.openedAtUnix) * 1000).toISOString() } : null,
@@ -102,6 +114,8 @@ export async function posWorkspaceState(request: Request) {
     canEditPrices: sessionHasPermission(auth.session, "POS_PRICE_EDIT"),
     // The map search for delivery orders. Without a key the cashier types the address and the fee.
     delivery: { mapsApiKey: googleMapsBrowserKey() || null },
+    // What a receipt printed by the till itself, without internet, has to show.
+    business: settings ? { pharmacyName: settings.pharmacyName, phone: settings.phone, address: settings.address, licenceNumber: settings.licenceNumber, taxNumber: settings.taxNumber } : null,
   });
 }
 
