@@ -84,20 +84,31 @@ pull on push.
 
 In order, the script:
 
-1. checks the `.env` file exists and finds the Node environment;
+1. checks the `.env` file exists and finds the Node environment, then downloads the storefront that
+   GitHub built (see below), while the site still runs;
 2. stops lingering Node workers of the app (matched by their exact working directory, so an open
    terminal or another app is never touched);
 3. installs dependencies, only if `pnpm-lock.yaml` changed;
-4. type-checks and builds the API into a staging folder, then builds the storefront;
+4. type-checks and builds the API into a staging folder, then puts the storefront build in place;
 5. runs database migrations;
 6. swaps the new builds in, and asks Passenger to restart the app (`tmp/restart.txt`).
 
-The app is stopped before the build so its memory is free for it, which means the site is offline
-for the minutes the build takes. If the storefront build or the migration fails, the previous
+The site is offline from step 2 until the restart. If the storefront build or the migration fails, the previous
 storefront build is put back and the API is not swapped.
 
 Options, as environment variables: `INSTALL_DEPS=1` to force an install, `BUILD_MEMORY_MB` for the storefront build's memory limit
-(default 1400; the account has 2 GB of RAM in all), `NODE_VERSION` (default 24), `NODE_VENV`, `STORAGE_ROOT`.
+(default 1400; only with `BUILD_ON_SERVER=1`, which the account's 2 GB of RAM is too little for), `NODE_VERSION` (default 24), `NODE_VENV`, `STORAGE_ROOT`.
+
+## The storefront is built by GitHub
+
+Every push to `main` runs `.github/workflows/website-build.yml`. It builds the storefront, puts it live on
+a throwaway machine with the real `scripts/deploy.sh`, and only if that works adds it to the release
+`website-build`, where the last ten builds are kept. `deploy.sh` waits up to 20 minutes for the build of
+the commit it deploys; if there is none, it stops and the site keeps running untouched.
+
+The repository and the builds are public, so the build uses no secrets. The public `NEXT_PUBLIC_*`
+settings are filled in on the server from its `.env` by `scripts/prepare-website-build.mjs`. A new
+`NEXT_PUBLIC_*` setting must be added both there and in the workflow.
 
 ## Rolling back
 

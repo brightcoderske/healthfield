@@ -35,15 +35,24 @@ mkdir -p .next && echo old > .next/BUILD_ID
 NODE_VENV="$RUNNER_TEMP/activate" STORAGE_ROOT="$RUNNER_TEMP/storage" bash scripts/deploy.sh --no-pull 2>&1 | tee "$RUNNER_TEMP/deploy.log"
 grep -q "^VERIFIED" "$RUNNER_TEMP/deploy.log"
 
-page() { curl -fsS --max-time 30 "http://localhost:3000$1"; }
-page / >/dev/null; page /shop >/dev/null; page /login >/dev/null; page /pos | grep -q data-till-version
-page /about | grep -q 1234567890
-page /about | grep -q HF_SETTING_ && { echo "A setting was not filled in." >&2; exit 1; }
+bad() { echo "::error::Rehearsal: $*"; tail -40 "$RUNNER_TEMP/site.log"; exit 1; }
+# shows <page> <text it must have>
+shows() {
+  curl -fsS --max-time 30 -o "$RUNNER_TEMP/page" "http://localhost:3000$1" || bad "$1 does not open."
+  grep -q -- "$2" "$RUNNER_TEMP/page" || bad "$1 does not show $2."
+}
+product="$(mysql -uroot -proot rehearsal -Ne "SELECT id FROM products WHERE slug = 'rehearsal'" 2>/dev/null)"
+shows / Rehearsal
+shows "/products/$product" Rehearsal
+shows /login "<form"
+shows /pos data-till-version
+shows /about 1234567890
+grep -rq HF_SETTING_ .next --include=*.js --include=*.html --include=*.rsc && bad "A setting was not filled in."
 # Built without shop data, so they must be made again here.
 node -e '
 const routes = require("./.next/prerender-manifest.json").routes;
 for (const path of ["/blog", "/conditions", "/pharmacy/juja", "/sitemap.xml"]) {
   if (!(routes[path]?.initialRevalidateSeconds > 0)) throw new Error(`${path} would stay as it was built, without shop data.`);
-}'
-page /sitemap.xml | grep -q "/products/" || { echo "The sitemap has no products." >&2; exit 1; }
+}' || bad "A page would keep what it was built with, without shop data."
+shows /sitemap.xml "/products/$product<"
 echo "The rehearsal went well."
