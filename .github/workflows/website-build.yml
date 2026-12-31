@@ -1,0 +1,66 @@
+# Builds the website for the server, whose hosting account has too little memory to do it itself. Before a
+# build is offered, the real deploy script puts it live here, on a throwaway database with made-up settings.
+# scripts/deploy.sh then downloads it. No secrets are used: the repository, this log and the build are public.
+name: Website build
+
+on:
+  push:
+    branches: [main, "build-test/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: website-build-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npx --yes pnpm@11.9.0 install --frozen-lockfile
+
+      - name: Build
+        env:
+          APP_URL: https://www.healthfieldpharmacy.co.ke
+          # Nothing answers here. Pages that show shop data are made again on the server, which has it.
+          API_BASE_URL: http://127.0.0.1:9
+          API_SHARED_SECRET: not-a-secret-only-for-building
+          # Filled in on the server from its own .env by scripts/prepare-website-build.mjs.
+          NEXT_PUBLIC_API_URL: HF_SETTING_API_URL_END
+          NEXT_PUBLIC_GOOGLE_MAPS_API_KEY: HF_SETTING_GOOGLE_MAPS_API_KEY_END
+          NEXT_PUBLIC_META_PIXEL_ID: HF_SETTING_META_PIXEL_ID_END
+          NEXT_PUBLIC_GOOGLE_ADS_ID: HF_SETTING_GOOGLE_ADS_ID_END
+          NEXT_TELEMETRY_DISABLED: 1
+        run: |
+          npm run build
+          echo "$GITHUB_SHA" > .next/COMMIT
+          tar -czf "$RUNNER_TEMP/website-$GITHUB_SHA.tar.gz" --exclude=.next/cache .next
+          ls -lh "$RUNNER_TEMP"/website-*.tar.gz
+          rm -rf .next
+
+      - name: Rehearse the deploy
+        env:
+          WEBSITE_BUILD_URL: file://${{ runner.temp }}/website-${{ github.sha }}.tar.gz
+        run: bash scripts/rehearse-deploy.sh
+
+      - name: Offer the build to the server
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release view website-build >/dev/null 2>&1 || gh release create website-build --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Website builds" --notes "Made by GitHub for scripts/deploy.sh to download. Not something to install."
+          gh release upload website-build "$RUNNER_TEMP/website-$GITHUB_SHA.tar.gz" --clobber
+          # The last ten stay, so that an earlier version can still be deployed again.
+          gh release view website-build --json assets --jq '.assets | sort_by(.createdAt) | reverse | .[10:] | .[].name' |
+            while read -r old; do gh release delete-asset website-build "$old" --yes; done

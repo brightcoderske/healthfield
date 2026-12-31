@@ -88,3 +88,4 @@ api-service/.pnpm-lock.sha256
 *.jks
 *.apk
 *.aab
+/.website-build/

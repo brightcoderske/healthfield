@@ -14,8 +14,14 @@
 #   NODE_VERSION        Node selector version used to find the nodevenv (default 24)
 #   NODE_VENV           full path of the nodevenv "bin/activate" to use instead of the guessed one
 #   STORAGE_ROOT        persistent uploads/prescriptions (default ~/healthfield-storage)
-#   BUILD_MEMORY_MB     heap limit for the build (default 1400)
+#   BUILD_ON_SERVER=1   build the storefront here instead of downloading GitHub's build. Needs more memory
+#                       than the hosting account has (the build is killed at 2 GB)
+#   BUILD_WAIT_SECONDS  how long to wait for GitHub to finish the build (default 1200)
+#   BUILD_MEMORY_MB     heap limit for a build on the server (default 1400)
 #   INSTALL_DEPS=1      force a dependency install even if pnpm-lock.yaml is unchanged
+#
+# The storefront is built by GitHub (.github/workflows/website-build.yml) and downloaded while the site
+# still runs; a download that fails touches nothing.
 #
 # The order is chosen so that a failure leaves the running site as it was: the app is stopped,
 # everything is built and checked, the database is migrated, and only then are the new builds
@@ -95,6 +101,33 @@ else
 fi
 DEPLOY_SHORT_COMMIT="${DEPLOY_COMMIT:0:7}"
 echo "Deploying ${DEPLOY_SHORT_COMMIT} from ${REPOSITORY_ROOT} at $(date -u +%Y-%m-%dT%H:%M:%SZ)."
+
+# ---------------------------------------------------------------- the storefront, built by GitHub
+# Done before the app is stopped, so waiting for GitHub does not take the site offline.
+WEBSITE_STAGE="${APP_ROOT}/.website-build"
+if [[ "${BUILD_ON_SERVER:-0}" != "1" ]]; then
+  if [[ -z "${WEBSITE_BUILD_URL:-}" ]]; then
+    REPOSITORY="$(git -C "${REPOSITORY_ROOT}" remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git/?$##')"
+    WEBSITE_BUILD_URL="https://github.com/${REPOSITORY}/releases/download/website-build/website-${DEPLOY_COMMIT}.tar.gz"
+  fi
+  rm -rf "${WEBSITE_STAGE}"
+  mkdir -p "${WEBSITE_STAGE}"
+  waited=0
+  until curl -fsSL --retry 2 --max-time 300 -o "${WEBSITE_STAGE}/build.tar.gz" "${WEBSITE_BUILD_URL}" 2>/dev/null; do
+    if (( waited >= ${BUILD_WAIT_SECONDS:-1200} )); then
+      rm -rf "${WEBSITE_STAGE}"
+      fail "GitHub has no finished build of ${DEPLOY_SHORT_COMMIT}. The site was not touched and is still running. See the Actions page of the repository on GitHub."
+    fi
+    if (( waited % 60 == 0 )); then echo "Waiting for GitHub to finish building ${DEPLOY_SHORT_COMMIT} (${waited} s). The site is still running."; fi
+    sleep 20
+    waited=$((waited + 20))
+  done
+  tar -xzf "${WEBSITE_STAGE}/build.tar.gz" -C "${WEBSITE_STAGE}"
+  rm -f "${WEBSITE_STAGE}/build.tar.gz"
+  test -s "${WEBSITE_STAGE}/.next/BUILD_ID"
+  echo "Downloaded GitHub's build of ${DEPLOY_SHORT_COMMIT}."
+  node "${SCRIPT_DIRECTORY}/prepare-website-build.mjs" "${WEBSITE_STAGE}/.next" "${DEPLOY_COMMIT}"
+fi
 
 # ---------------------------------------------------------------- stop the app
 # LiteSpeed sometimes leaves lsnode workers alive after an app is stopped. Only processes whose
@@ -282,10 +315,15 @@ node scripts/build-api.mjs
 test -s "${RELEASE_STAGE}/dist/server.mjs"
 test -d "${RELEASE_STAGE}/drizzle"
 
-echo "Building the storefront (heap limit ${BUILD_MEMORY_MB} MB)..."
 rm -rf "${STOREFRONT_PREVIOUS}"
 if [[ -d "${STOREFRONT_BUILD}" ]]; then mv "${STOREFRONT_BUILD}" "${STOREFRONT_PREVIOUS}"; fi
 STOREFRONT_REPLACED=1
+if [[ "${BUILD_ON_SERVER:-0}" != "1" ]]; then
+  echo "Putting GitHub's build in place."
+  mv "${WEBSITE_STAGE}/.next" "${STOREFRONT_BUILD}"
+  rm -rf "${WEBSITE_STAGE}"
+else
+echo "Building the storefront (heap limit ${BUILD_MEMORY_MB} MB)..."
 # Next keeps its build cache in .next/cache, which the move above takes away. Keep it in a folder of
 # its own and link it back in, so the next deploy rebuilds only what changed. FRESH_BUILD=1 clears it.
 BUILD_CACHE="${APP_ROOT}/.build-cache"
@@ -341,6 +379,7 @@ until LOW_RESOURCE_BUILD=1 RAYON_NUM_THREADS=1 UV_THREADPOOL_SIZE=2 NODE_OPTIONS
 done
 stop_resource_log
 resource_snapshot || true
+fi
 test -s "${STOREFRONT_BUILD}/BUILD_ID"
 
 # ---------------------------------------------------------------- database
@@ -385,7 +424,13 @@ echo "  App: ${APP_ROOT} (previous API release in ${RELEASE_PREVIOUS}, previous 
 echo "Checking the running site (${SITE_URL}/health)..."
 verify_site "${DEPLOY_COMMIT}"
 case $? in
-  0) echo "VERIFIED: the site is running ${DEPLOY_SHORT_COMMIT}. Deploy completed." ;;
+  0)
+    # GitHub built these without the shop's data. The first request makes each again; the second shows it is there.
+    for path in /blog /conditions /sitemap.xml /pharmacy/juja /pharmacy/nairobi /pharmacy/nairobi-cbd /pharmacy/thika /pharmacy/thika-road /pharmacy/kahawa-west; do
+      curl -fsS -o /dev/null --max-time 30 "${SITE_URL}${path}" 2>/dev/null || true
+    done
+    sleep 5
+    echo "VERIFIED: the site is running ${DEPLOY_SHORT_COMMIT}. Deploy completed." ;;
   2) echo "Deploy completed, but curl is not available to check the site. Open ${SITE_URL}/health and look for ${DEPLOY_SHORT_COMMIT}." ;;
   *)
     if [[ -n "${SITE_RUNNING}" ]]; then

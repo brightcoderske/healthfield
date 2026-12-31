@@ -72,12 +72,16 @@ export const metadata: Metadata = {
   },
 };
 
+/** An ID that is really set. The build comes with a blank that the server fills in, so this is looked at when a page is made. */
+const given = (id: string | undefined) => id && /^[\w-]+$/.test(id) ? id : null;
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const pixelId = given(process.env.NEXT_PUBLIC_META_PIXEL_ID), adsId = given(process.env.NEXT_PUBLIC_GOOGLE_ADS_ID);
   return (
     <html lang="en" data-scroll-behavior="smooth">
-      <body className={geist.variable}><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({"@context":"https://schema.org","@type":"Pharmacy",name:"Healthfield Pharmacy",url:process.env.APP_URL??"https://healthfieldpharmacy.co.ke",logo:`${(process.env.APP_URL??"https://healthfieldpharmacy.co.ke").replace(/\/$/,"")}/healthfield-logo-clean.png`,description:"Online pharmacy delivering genuine medicines and wellness products across Kenya, with pharmacist support.",areaServed:{"@type":"Country",name:"Kenya"},medicalSpecialty:"Pharmacy"}).replace(/</g,"\\u003c")}}/>{process.env.NEXT_PUBLIC_META_PIXEL_ID?<MetaPixel pixelId={process.env.NEXT_PUBLIC_META_PIXEL_ID}/>:null}{process.env.NEXT_PUBLIC_GOOGLE_ADS_ID?<GoogleTag adsId={process.env.NEXT_PUBLIC_GOOGLE_ADS_ID}/>:null}{children}<CartToast/><AppShell/></body>
+      <body className={geist.variable}><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({"@context":"https://schema.org","@type":"Pharmacy",name:"Healthfield Pharmacy",url:process.env.APP_URL??"https://healthfieldpharmacy.co.ke",logo:`${(process.env.APP_URL??"https://healthfieldpharmacy.co.ke").replace(/\/$/,"")}/healthfield-logo-clean.png`,description:"Online pharmacy delivering genuine medicines and wellness products across Kenya, with pharmacist support.",areaServed:{"@type":"Country",name:"Kenya"},medicalSpecialty:"Pharmacy"}).replace(/</g,"\\u003c")}}/>{pixelId?<MetaPixel pixelId={pixelId}/>:null}{adsId?<GoogleTag adsId={adsId}/>:null}{children}<CartToast/><AppShell/></body>
     </html>
   );
 }
