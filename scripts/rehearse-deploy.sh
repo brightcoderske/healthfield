@@ -44,7 +44,10 @@ shows() {
 product="$(mysql -uroot -proot rehearsal -Ne "SELECT id FROM products WHERE slug = 'rehearsal'" 2>/dev/null)"
 shows / Rehearsal
 shows "/products/$product" Rehearsal
-shows /login "<form"
+shows /login "Sign in"
+for file in $(grep -oE '/_next/static/[^"\\ ]+\.(css|js)' "$RUNNER_TEMP/page" | sort -u); do
+  curl -fsS --max-time 30 -o /dev/null "http://localhost:3000$file" || bad "$file does not load."
+done
 shows /pos data-till-version
 shows /about 1234567890
 grep -rq HF_SETTING_ .next --include=*.js --include=*.html --include=*.rsc && bad "A setting was not filled in."
