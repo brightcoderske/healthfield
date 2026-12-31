@@ -1,0 +1,332 @@
+import XCTest
+
+/// Uses the app like a customer, against the copy of the website in test-site/. The tests run in the order of their names.
+final class ShopTests: XCTestCase {
+    private let app = XCUIApplication()
+    private let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    private var web: XCUIElement { app.webViews.firstMatch }
+
+    override func setUp() {
+        continueAfterFailure = false
+        app.launchArguments = ["-site", "https://localhost:3443"]
+        control("mode?value=up")
+    }
+
+    override func tearDown() {
+        if let run = testRun, !run.hasSucceeded {
+            picture("failed-\(name.filter { $0.isLetter || $0.isNumber })")
+            print(app.debugDescription.prefix(12000))
+        }
+        control("mode?value=up")
+    }
+
+    // MARK: Help
+
+    /// Asks test-site/serve.mjs, on the Mac the simulator runs on, for something a test cannot do itself.
+    @discardableResult
+    private func control(_ path: String, body: Data? = nil) -> String {
+        var request = URLRequest(url: URL(string: "https://localhost:3443/__test/\(path)")!)
+        if let body { request.httpMethod = "POST"; request.httpBody = body }
+        let answered = expectation(description: path)
+        var answer = ""
+        URLSession.shared.dataTask(with: request) { data, _, error in
+            answer = data.flatMap { String(data: $0, encoding: .utf8) } ?? "no answer: \(String(describing: error))"
+            answered.fulfill()
+        }.resume()
+        wait(for: [answered], timeout: 30)
+        return answer
+    }
+
+    private func picture(_ name: String) {
+        control("screenshot?name=\(name)", body: XCUIScreen.main.screenshot().pngRepresentation)
+    }
+
+    @discardableResult
+    private func see(_ element: XCUIElement, _ seconds: TimeInterval = 30, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        XCTAssertTrue(element.waitForExistence(timeout: seconds), "Not on the screen: \(element)", file: file, line: line)
+        return element
+    }
+
+    private func text(_ part: String, in place: XCUIElement? = nil) -> XCUIElement {
+        (place ?? web).descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", part)).firstMatch
+    }
+
+    private func menu(_ name: String) -> XCUIElement { app.buttons["menu.\(name)"] }
+
+    private func start() {
+        app.launch()
+        see(menu("Home"))
+        XCTAssertTrue(app.otherElements["splash"].waitForNonExistence(timeout: 20))
+    }
+
+    private func signIn(_ email: String) {
+        menu("Account").tap()
+        let address = see(web.textFields.firstMatch)
+        address.tap()
+        address.typeText(email)
+        let password = web.secureTextFields.firstMatch
+        password.tap()
+        password.typeText("simulator-only-1\n")
+        // iPhone's own offer to save the password.
+        let notNow = app.buttons["Not Now"].exists ? app.buttons["Not Now"] : phone.buttons["Not Now"]
+        if notNow.waitForExistence(timeout: 4) { notNow.tap() }
+    }
+
+    private func signInIfNeeded() {
+        menu("Account").tap()
+        let greeting = text("Hello, Amina")
+        if greeting.waitForExistence(timeout: 8) { return }
+        signIn("customer@example.test")
+        see(text("Panadol"))
+        menu("Account").tap()
+        see(greeting)
+    }
+
+    // MARK: Tests
+
+    func test01Opening() {
+        app.launch()
+        see(app.otherElements["splash"], 10)
+        picture("01-opening")
+        XCTAssertTrue(app.otherElements["splash"].waitForNonExistence(timeout: 20))
+        see(text("Panadol"))
+        picture("02-home")
+        XCTAssertTrue(menu("Home").isSelected)
+        // The website's own bottom menu gave up its place.
+        XCTAssertFalse(web.links["Wishlist"].exists)
+    }
+
+    func test02MenuAndCart() {
+        start()
+        see(text("Panadol"))
+        menu("Wishlist").tap()
+        see(text("No saved products"))
+        XCTAssertTrue(menu("Wishlist").isSelected)
+        picture("03-wishlist")
+        menu("Home").tap()
+        let add = see(text("Add Vitamin C"))
+        add.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == 'Cart (1)'")).firstMatch.waitForExistence(timeout: 15), "The menu does not count the cart")
+        menu("Cart").tap()
+        see(text("Proceed to checkout"))
+        picture("04-cart")
+        // Swiping from the left edge goes back.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.4)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.4)))
+        see(text("Add Vitamin C"))
+        XCTAssertTrue(menu("Home").isSelected)
+    }
+
+    func test03SignInLastsAfterClosing() {
+        start()
+        signIn("customer@example.test")
+        see(text("Panadol"))
+        XCTAssertTrue(menu("Home").isSelected, "Signing in should end on Home")
+        picture("05-home-signed-in")
+        menu("Account").tap()
+        see(text("Hello, Amina"))
+        picture("06-account")
+        app.terminate()
+        start()
+        menu("Orders").tap()
+        see(text("HF-TEST-1"))
+        XCTAssertTrue(menu("Orders").isSelected)
+    }
+
+    func test04OrderAndQuestion() {
+        start()
+        signInIfNeeded()
+        see(text("HF-TEST-2")).tap()
+        see(text("Mark as received")).tap()
+        // The website's own question, in the phone's own box.
+        let box = see(app.alerts.firstMatch)
+        XCTAssertTrue(box.staticTexts["Confirm that this order has been delivered to you?"].exists)
+        picture("07-question")
+        box.buttons["Cancel"].tap()
+        XCTAssertEqual(control("order?number=HF-TEST-2"), "OUT_FOR_DELIVERY")
+        text("Mark as received").tap()
+        see(app.alerts.firstMatch).buttons["OK"].tap()
+        see(text("COMPLETED"))
+        XCTAssertEqual(control("order?number=HF-TEST-2"), "COMPLETED")
+    }
+
+    func test05Notifications() {
+        start()
+        signInIfNeeded()
+        see(text("Know when your order moves"))
+        web.buttons["Turn on"].firstMatch.tap()
+        let allow = phone.buttons["Allow"]
+        if allow.waitForExistence(timeout: 10) {
+            picture("08-notification-permission")
+            allow.tap()
+        }
+        see(text("Notifications are on"), 40)
+        XCTAssertEqual(control("devices"), "api.sandbox.push.apple.com")
+        picture("09-notifications-on")
+
+        menu("Home").tap()
+        see(text("Panadol"))
+        control("push?path=/account/orders/1")
+        let banner = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Out for delivery'")).firstMatch
+        see(banner, 15)
+        picture("10-notification")
+        banner.tap()
+        see(text("HF-TEST-1"))
+        XCTAssertTrue(menu("Orders").isSelected)
+    }
+
+    func test06Prescription() {
+        start()
+        signInIfNeeded()
+        see(text("Upload another")).tap()
+        see(text("Select prescription"))
+        see(text("Choose File")).tap()
+        see(app.buttons["Take Photo"].exists ? app.buttons["Take Photo"] : app.descendants(matching: .any)["Photo Library"], 10)
+        picture("11-choose-a-photo")
+        app.descendants(matching: .any)["Photo Library"].firstMatch.tap()
+        let photo = see(app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch, 30)
+        photo.tap()
+        for name in ["Add", "Done", "Choose"] where app.navigationBars.buttons[name].exists { app.navigationBars.buttons[name].tap(); break }
+        see(web.buttons["Send for review"])
+        sleep(2)
+        web.buttons["Send for review"].tap()
+        see(text("Track this request"), 40)
+        picture("12-prescription-sent")
+        text("Track this request").tap()
+        see(text("View prescription")).tap()
+        // The phone's own viewer, with its own Done and Share.
+        let done = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Done', 'Close', 'close'}")).firstMatch
+        see(done)
+        sleep(1)
+        picture("13-prescription-viewer")
+        done.tap()
+        see(text("Prescription request"))
+    }
+
+    func test07FaceID() {
+        control("enrol?value=1")
+        start()
+        signInIfNeeded()
+        see(text("Lock with Face ID"))
+        web.buttons["Turn on"].firstMatch.tap()
+        allowFaceIDIfAsked()
+        sleep(1)
+        control("face?value=1")
+        see(text("Locked with Face ID"))
+        picture("14-lock-on")
+
+        app.terminate()
+        start()
+        // Nothing asks while shopping.
+        see(text("Panadol"))
+        menu("Account").tap()
+        see(app.staticTexts["Your account is locked"])
+        sleep(1)
+        control("face?value=0")
+        sleep(2)
+        if phone.buttons["Cancel"].exists { phone.buttons["Cancel"].tap() }
+        see(app.buttons["Unlock"])
+        XCTAssertFalse(text("Hello, Amina").isHittable)
+        picture("15-locked")
+        app.buttons["Unlock"].tap()
+        sleep(1)
+        control("face?value=1")
+        see(text("Hello, Amina"))
+        XCTAssertTrue(app.staticTexts["Your account is locked"].waitForNonExistence(timeout: 10))
+        // Off again, for the tests that follow.
+        web.buttons.matching(NSPredicate(format: "label == 'Turn off'")).allElementsBoundByIndex.last?.tap()
+        sleep(1)
+        control("face?value=1")
+        see(text("Lock with Face ID"))
+    }
+
+    private func allowFaceIDIfAsked() {
+        for button in [phone.buttons["OK"], phone.buttons["Allow"]] where button.waitForExistence(timeout: 4) { button.tap(); return }
+    }
+
+    func test08NoConnection() {
+        start()
+        see(text("Panadol"))
+        control("mode?value=down")
+        menu("Cart").tap()
+        see(app.buttons["Try again"], 40)
+        picture("16-no-connection")
+        app.buttons["Try again"].tap()
+        see(app.buttons["Try again"], 20)
+        control("mode?value=up")
+        app.buttons["Try again"].tap()
+        see(text("Proceed to checkout"))
+        XCTAssertFalse(app.buttons["Try again"].exists)
+
+        // The website restarting, and starting the app while it does.
+        control("mode?value=busy")
+        app.terminate()
+        app.launch()
+        see(app.staticTexts["Can't connect right now"], 30)
+        control("mode?value=up")
+        app.buttons["Try again"].tap()
+        see(text("Panadol"))
+    }
+
+    func test09CheckoutLocation() {
+        start()
+        signInIfNeeded()
+        menu("Cart").tap()
+        see(text("Proceed to checkout")).tap()
+        let here = see(text("Use my current location"))
+        picture("17-checkout")
+        here.tap()
+        // The phone asks for the app, then once more for the website.
+        for _ in 0..<2 {
+            let allow = phone.buttons["Allow While Using App"], site = app.alerts.buttons["Allow"]
+            if allow.waitForExistence(timeout: 6) { picture("18-location-permission"); allow.tap() }
+            if site.waitForExistence(timeout: 6) { site.tap() }
+        }
+        let pinned = web.staticTexts.matching(NSPredicate(format: "label CONTAINS '-1.10'")).firstMatch
+        see(pinned, 30)
+        picture("19-location")
+    }
+
+    func test10Share() {
+        start()
+        see(text("View Panadol")).tap()
+        see(text("Share Panadol")).tap()
+        see(web.buttons["More apps"]).tap()
+        let sheet = app.otherElements["ActivityListView"]
+        XCTAssertTrue(sheet.waitForExistence(timeout: 10) || phone.otherElements["ActivityListView"].exists, "The phone's share sheet did not open")
+        picture("20-share")
+    }
+
+    func test11SignOutThenTerms() {
+        start()
+        signInIfNeeded()
+        web.buttons["Sign out"].tap()
+        see(text("Panadol"))
+        XCTAssertEqual(control("devices"), "", "Signing out must stop the notifications")
+        menu("Account").tap()
+        see(web.secureTextFields.firstMatch)
+        picture("21-sign-in")
+        web.links.matching(NSPredicate(format: "label CONTAINS[c] 'register' OR label CONTAINS[c] 'create'")).firstMatch.tap()
+        let name = see(web.textFields.firstMatch)
+        name.tap()
+        name.typeText("Wanjiku")
+        picture("22-keyboard")
+        web.links.matching(NSPredicate(format: "label CONTAINS[c] 'terms'")).firstMatch.tap()
+        see(app.navigationBars.buttons["Done"])
+        sleep(2)
+        picture("23-terms")
+        app.navigationBars.buttons["Done"].tap()
+        // What was typed is still there.
+        XCTAssertEqual(web.textFields.firstMatch.value as? String, "Wanjiku")
+    }
+
+    func test12StaffAreSentToTheWebsite() {
+        start()
+        signIn("staff@example.test")
+        see(app.alerts["This app is for customers"])
+        picture("24-staff")
+        app.alerts.buttons["OK"].tap()
+        see(text("Panadol"))
+        menu("Account").tap()
+        see(web.secureTextFields.firstMatch)
+    }
+}

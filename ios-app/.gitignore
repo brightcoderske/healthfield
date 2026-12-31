@@ -1,0 +1,12 @@
+# Made by XcodeGen from project.yml
+/*.xcodeproj/
+/Healthfield/Info.plist
+/build/
+DerivedData/
+*.xcresult
+# Never in Git: Apple keys, certificates and profiles
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.ipa

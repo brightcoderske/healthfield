@@ -1,0 +1,99 @@
+# The Xcode project is made from this file: run `xcodegen generate` in ios-app/.
+name: Healthfield
+options:
+  bundleIdPrefix: ke.co.healthfieldpharmacy
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    # The release workflow replaces this with its own run number.
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  Healthfield:
+    type: application
+    platform: iOS
+    sources: [Healthfield]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ke.co.healthfieldpharmacy.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Healthfield/Healthfield.entitlements
+      configs:
+        Debug:
+          APS_ENVIRONMENT: development
+        Release:
+          APS_ENVIRONMENT: production
+    info:
+      path: Healthfield/Info.plist
+      properties:
+        CFBundleDisplayName: Healthfield
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: en
+        LSRequiresIPhoneOS: true
+        # The app uses only the encryption that is part of iOS (https).
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Light
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: /account#orders
+            UIApplicationShortcutItemTitle: My orders
+            UIApplicationShortcutItemIconSymbolName: shippingbox
+          - UIApplicationShortcutItemType: /prescriptions/upload
+            UIApplicationShortcutItemTitle: Upload prescription
+            UIApplicationShortcutItemIconSymbolName: doc.badge.plus
+          - UIApplicationShortcutItemType: /cart
+            UIApplicationShortcutItemTitle: Cart
+            UIApplicationShortcutItemIconSymbolName: cart
+        NSCameraUsageDescription: Take a photo of your prescription, or of something you want to show the pharmacist.
+        NSLocationWhenInUseUsageDescription: Set your delivery address at checkout from where you are.
+        NSFaceIDUsageDescription: Keep your orders and prescriptions private on this phone.
+  HealthfieldTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: Healthfield
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+  HealthfieldUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Healthfield
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+
+schemes:
+  Healthfield:
+    build:
+      targets:
+        Healthfield: all
+        HealthfieldTests: [test]
+        HealthfieldUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - name: HealthfieldTests
+        - name: HealthfieldUITests
+    archive:
+      config: Release

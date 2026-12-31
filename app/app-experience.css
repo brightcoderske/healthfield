@@ -15,3 +15,11 @@ textarea{font-family:inherit}
 .delete-account-link{margin-top:12px;background:#8b238e}
 body:has(.app-nav){padding-bottom:calc(64px + env(safe-area-inset-bottom))}
 @media (min-width:821px){.app-nav{display:none}}
+/* The iPhone app has its own menu below the page, so the website's gives up its place. */
+html[data-app=ios] .approved-nav{display:none}
+@media (max-width:820px){
+html[data-app=ios] .approved-app{padding-bottom:12px}
+html[data-app=ios] .approved-services{bottom:14px}
+html[data-app=ios] .approved-services-overlay{bottom:73px}
+html[data-app=ios] .back-to-top{bottom:76px}
+}

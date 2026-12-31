@@ -1,0 +1,54 @@
+import UIKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // Set this early, or the notification that opened the app is lost.
+        PhoneNotifications.shared.start()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        PhoneNotifications.shared.received(token: token)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        PhoneNotifications.shared.received(token: nil)
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+    private let shop = ShopViewController()
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        PhoneNotifications.shared.open = { [weak shop] url in shop?.open(url) }
+        // A link or a shortcut goes straight to its page, without the opening animation.
+        let link = options.userActivities.compactMap(\.webpageURL).first ?? options.urlContexts.first?.url
+            ?? options.shortcutItem.flatMap { Site.page($0.type) }
+        if let link { shop.open(link) }
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = shop
+        window.makeKeyAndVisible()
+        self.window = window
+    }
+
+    func scene(_ scene: UIScene, continue activity: NSUserActivity) {
+        if let url = activity.webpageURL { shop.open(url) }
+    }
+
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        if let url = contexts.first?.url { shop.open(url) }
+    }
+
+    func windowScene(_ scene: UIWindowScene, performActionFor item: UIApplicationShortcutItem) async -> Bool {
+        guard let url = Site.page(item.type) else { return false }
+        shop.open(url)
+        return true
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) { shop.didLeave() }
+    func sceneWillEnterForeground(_ scene: UIScene) { shop.willReturn() }
+    func sceneDidBecomeActive(_ scene: UIScene) { shop.didReturn() }
+}

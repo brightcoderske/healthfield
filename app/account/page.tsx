@@ -12,6 +12,7 @@ import { PrescriptionAddButton } from "@/app/prescription-add-button";
 import { AccountTabs } from "./account-tabs";
 import { AccountList } from "./account-list";
 import { NotificationCard } from "./notification-card";
+import { AppLockCard } from "./app-lock-card";
 import { consultationStatusLabels, type ConsultationStatus } from "@/lib/consultation-workflow";
 import type { ConsultationSummary } from "./consultations/types";
 
@@ -94,6 +95,7 @@ export default async function AccountPage() {
         ]}
       />
       <NotificationCard />
+      <AppLockCard />
       <section className="account-orders account-table" id="orders">
         <div>
           <h2>My orders</h2>

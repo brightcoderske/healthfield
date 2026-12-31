@@ -9,6 +9,8 @@ export function isPushEndpoint(value: string) {
   try {
     const url = new URL(value);
     if (url.protocol !== "https:" || url.port || url.username || url.password) return false;
+    // The iPhone app's own service, which has its own sender (api-service/src/apns.ts).
+    if (/^api\.(sandbox\.)?push\.apple\.com$/.test(url.hostname)) return false;
     return PUSH_HOSTS.some((host) => (host.startsWith(".") ? url.hostname.endsWith(host) : url.hostname === host));
   } catch {
     return false;
