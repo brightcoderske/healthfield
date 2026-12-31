@@ -206,14 +206,28 @@ final class ShopTests: XCTestCase {
         menu("Home").tap()
         see(text("Panadol"))
         let banner = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Out for delivery'")).firstMatch
-        // It is there for five seconds, which a busy Mac may miss.
-        for _ in 0..<4 where !text("HF-TEST-1").exists {
-            control("push?path=/account/orders/1")
-            guard banner.waitForExistence(timeout: 15) else { continue }
+        control("push?path=/account/orders/1")
+        // The banner is there for five seconds, so it is tapped where the phone always shows it, without looking again.
+        if banner.waitForExistence(timeout: 15) {
             let shot = XCUIScreen.main.screenshot()
-            tapOnce(banner, on: phone)
+            phone.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.105)).tap()
             control("screenshot?name=10-notification", body: shot.pngRepresentation)
-            _ = text("HF-TEST-1").waitForExistence(timeout: 10)
+        }
+        // A busy Mac misses it. The phone keeps the notification in its list, where customers find it later too.
+        for _ in 0..<4 where !text("HF-TEST-1").waitForExistence(timeout: 10) {
+            XCUIDevice.shared.press(.home)
+            sleep(2)
+            phone.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.001)).press(forDuration: 0.1, thenDragTo: phone.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.9)))
+            if banner.waitForExistence(timeout: 10) {
+                sleep(1)
+                picture("10-notification-in-the-list")
+                banner.tap()
+                // Several of them are a pile, which the first tap only opens.
+                if !app.wait(for: .runningForeground, timeout: 5), banner.exists { banner.tap() }
+            } else {
+                control("push?path=/account/orders/1")
+            }
+            app.activate()
         }
         see(text("HF-TEST-1"))
         XCTAssertTrue(menu("Orders").isSelected)

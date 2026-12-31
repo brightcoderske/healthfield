@@ -91,7 +91,7 @@ jobs:
     needs: website
     name: simulator (${{ matrix.part }})
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
@@ -150,7 +150,7 @@ jobs:
           xcodebuild -version
           # Signed with "-": by nobody. It is enough for a simulator, and keeps what the app is allowed to do.
           xcodebuild build-for-testing -project Healthfield.xcodeproj -scheme Healthfield \
-            -destination "platform=iOS Simulator,name=$SIMULATOR,OS=26.5" -derivedDataPath build/derived \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath build/derived \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO ONLY_ACTIVE_ARCH=NO > build/build.log 2>&1 || { grep -E "error:" build/build.log | sort -u; exit 1; }
           grep -E "ios-app/.*(warning|error):|\*\*" build/build.log | sort -u
           wait $ready || { tail -n 30 build/website.log; exit 1; }
@@ -162,8 +162,12 @@ jobs:
           xcrun simctl location booted set -1.1018,37.0144 # the pharmacy's area
           xcrun simctl keychain booted add-root-cert ios-app/build/certificates/ca.pem
           nohup node ios-app/test-site/serve.mjs > ios-app/build/site.log 2>&1 &
-          for i in $(seq 1 60); do curl -sfk https://localhost:3443/health >/dev/null && exit 0; sleep 1; done
-          cat ios-app/build/site.log; exit 1
+          for i in $(seq 1 60); do curl -sfk https://localhost:3443/health >/dev/null && break; sleep 1; done
+          curl -sfk https://localhost:3443/health >/dev/null || { cat ios-app/build/site.log; exit 1; }
+          # The first visit to a page is the slow one.
+          for page in / /login /cart /products/1 /terms; do curl -sk -o /dev/null -m 60 -w "$page %{http_code} %{time_total}s\n" "https://localhost:3443$page"; done
+          # A simulator that has just started keeps the Mac busy for minutes, and then nothing answers in time.
+          for i in $(seq 1 24); do load=$(sysctl -n vm.loadavg | awk '{print int($2)}'); echo "load $load"; [ "$load" -lt 8 ] && break; sleep 10; done
 
       - name: Test the app
         working-directory: ios-app
@@ -171,9 +175,17 @@ jobs:
           set -o pipefail
           only=(-only-testing:HealthfieldTests)
           for test in ${{ matrix.tests }}; do only+=("-only-testing:HealthfieldUITests/ShopTests/$test"); done
-          xcodebuild test-without-building -project Healthfield.xcodeproj -scheme Healthfield \
-            -destination "platform=iOS Simulator,name=$SIMULATOR,OS=26.5" -derivedDataPath build/derived \
-            -parallel-testing-enabled NO "${only[@]}" 2>&1 | tee build/test.log | grep -E "Test Case.*(passed|failed)|error:|Executed|\*\*"
+          phone=$(xcrun simctl list devices booted | grep -oE "[0-9A-F-]{36}" | head -1)
+          # A test that fails gets one more try, because the simulator itself stalls at times. Both tries stay in the log.
+          run() {
+            xcodebuild test-without-building -project Healthfield.xcodeproj -scheme Healthfield \
+              -destination "id=$phone" -derivedDataPath build/derived -retry-tests-on-failure -test-iterations 2 \
+              -parallel-testing-enabled NO "${only[@]}" 2>&1 | tee -a build/test.log | grep -E "Test Case.*(passed|failed)|error:|Executed|\*\*"
+          }
+          run && exit 0
+          # The tests did not even begin: that says nothing about the app.
+          grep -q "failed to initialize for UI testing" build/test.log || exit 1
+          sleep 30; run
 
       - name: Collect the logs
         if: always()

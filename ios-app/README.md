@@ -31,8 +31,17 @@ it builds the app, uses it in an iPhone simulator like a customer would, and tak
 
 - Pictures and logs of the last run: the branch `ios-results` on GitHub (open `screenshots/`)
 - By hand: GitHub > Actions > iPhone app > Run workflow
+- To try the app yourself in a web browser: the branch `ios-copy` holds `Healthfield-simulator.zip`, which
+  can be uploaded to appetize.io without unzipping. It opens the **live** website, so orders and payments are real.
 
 On a Mac: `brew install xcodegen`, then in this folder `xcodegen generate` and open `Healthfield.xcodeproj`.
+
+## No advertising trackers
+
+`PrivacyInfo.xcprivacy` tells Apple that the app does not track. That is true because `Healthfield/Trackers.swift`
+blocks the website's Meta and Google advertising tags inside the app, and `app/meta-pixel.tsx` does not load Meta's
+in either phone app. If a tag is ever let in, the app must first ask with Apple's tracking question, and
+the privacy file and labels must change. A new advertising service on the website has to be added to `Trackers.swift`.
 
 ## Before the first release
 
@@ -42,6 +51,11 @@ The account should belong to the company that runs the pharmacy: Apple wants hea
 legal entity that provides the service (guideline 5.1.1(ix)). An organization account needs a registered
 company, its D-U-N-S number, and a work email at the company's domain. Apple does not accept a business
 name (sole proprietor) as an organization.
+
+With somebody else's account: the App Store shows their name as the seller, Apple may refuse a health app from
+them, and the app stops when they stop paying. They invite you under Users and Access; never share a password.
+The app can be transferred to Healthfield's own account later. The Team ID and both keys then change, so
+`APPLE_TEAM_ID` and the keys have to be replaced on the server and on GitHub.
 
 ### 2. Settings on the server
 
