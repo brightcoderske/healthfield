@@ -8,7 +8,7 @@ final class ShopTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = ["-site", "https://localhost:3443", "-testToken", "made-up-token-for-the-simulator!"]
+        app.launchArguments = ["-site", "https://localhost:3443", "-testToken", String(repeating: "ab12", count: 16)]
         control("mode?value=up")
     }
 
@@ -84,24 +84,14 @@ final class ShopTests: XCTestCase {
         see(greeting)
     }
 
-    /// Home shows other products every few seconds, so one can be replaced just as it is tapped.
     private func openProduct(_ name: String) {
         menu("Home").tap()
-        for _ in 0..<4 {
-            see(text("View \(name)"), 60).tap()
-            if text("Share \(name)").waitForExistence(timeout: 10) { return }
-        }
-        XCTFail("\(name) did not open")
+        see(text("View \(name)")).tap()
+        see(text("Share \(name)"))
     }
 
-    /// Tries the back swipe in several ways, and writes down which one worked.
-    private func swipeBack(to next: XCUIElement) {
-        for (way, x, hold, speed) in [("edge", 0.0, 0.05, XCUIGestureVelocity.default), ("edge fast", 0.0, 0.0, .fast), ("near edge", 0.02, 0.05, .default), ("edge slow", 0.0, 0.1, .slow)] {
-            control("note?text=swipe-\(way.replacingOccurrences(of: " ", with: "-"))")
-            app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.7)).press(forDuration: hold, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.7)), withVelocity: speed, thenHoldForDuration: 0)
-            if next.waitForExistence(timeout: 8) { control("note?text=worked"); return }
-        }
-        XCTFail("Swiping back did nothing")
+    private func swipeBack() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.7)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.7)))
     }
 
     /// Ends in the cart, with at least one thing in it.
@@ -139,8 +129,12 @@ final class ShopTests: XCTestCase {
         XCTAssertEqual(menu("Cart").label, "Cart (1)")
         picture("04-cart")
         // Swiping from the left edge goes back, one page at a time.
-        swipeBack(to: text("Share Vitamin C"))
-        swipeBack(to: text("Featured products"))
+        swipeBack()
+        see(text("Share Vitamin C"))
+        sleep(1)
+        picture("04-swiped-back")
+        swipeBack()
+        see(text("Featured products"))
         XCTAssertTrue(menu("Home").isSelected)
     }
 
@@ -205,6 +199,9 @@ final class ShopTests: XCTestCase {
     func test06Prescription() {
         start()
         signInIfNeeded()
+        // The cards above it arrive a moment later, and move it down.
+        see(text("Lock with Face ID"))
+        sleep(1)
         see(text("Upload another")).tap()
         see(text("Select prescription"))
         see(web.buttons["Select prescription"]).tap()
@@ -238,9 +235,7 @@ final class ShopTests: XCTestCase {
         // The card below the one for notifications.
         web.buttons.matching(NSPredicate(format: "label == 'Turn on'")).allElementsBoundByIndex.last?.tap()
         allowFaceIDIfAsked()
-        sleep(1)
-        control("face?value=1")
-        see(text("Locked with Face ID"))
+        showFace(until: text("Locked with Face ID"))
         picture("14-lock-on")
 
         app.terminate()
@@ -257,15 +252,21 @@ final class ShopTests: XCTestCase {
         XCTAssertFalse(text("Hello, Amina").isHittable)
         picture("15-locked")
         app.buttons["Unlock"].tap()
-        sleep(1)
-        control("face?value=1")
+        showFace(until: app.staticTexts["Your account is locked"], isGone: true)
         see(text("Hello, Amina"))
-        XCTAssertTrue(app.staticTexts["Your account is locked"].waitForNonExistence(timeout: 10))
         // Off again, for the tests that follow.
         web.buttons.matching(NSPredicate(format: "label == 'Turn off'")).allElementsBoundByIndex.last?.tap()
-        sleep(1)
-        control("face?value=1")
-        see(text("Lock with Face ID"))
+        showFace(until: text("Lock with Face ID"))
+    }
+
+    /// Face ID may take a while to start looking, and does not notice a face shown before that.
+    private func showFace(until element: XCUIElement, isGone: Bool = false, line: UInt = #line) {
+        for _ in 0..<6 {
+            sleep(1)
+            control("face?value=1")
+            if isGone ? element.waitForNonExistence(timeout: 5) : element.waitForExistence(timeout: 5) { return }
+        }
+        XCTFail("Face ID did not finish", line: line)
     }
 
     private func allowFaceIDIfAsked() {
@@ -342,6 +343,9 @@ final class ShopTests: XCTestCase {
         name.typeText("Wanjiku")
         picture("22-keyboard")
         XCTAssertLessThanOrEqual(name.frame.maxX, app.frame.maxX, "The page zoomed in while typing")
+        // The keyboard covers the link.
+        app.toolbars.buttons["Done"].firstMatch.exists ? app.toolbars.buttons["Done"].firstMatch.tap() : app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 10))
         web.links.matching(NSPredicate(format: "label CONTAINS[c] 'terms'")).firstMatch.tap()
         see(app.navigationBars.buttons["Done"])
         see(app.navigationBars.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'terms'")).firstMatch)

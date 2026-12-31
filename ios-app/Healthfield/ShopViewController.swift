@@ -11,6 +11,7 @@ final class ShopViewController: UIViewController {
     private let problem = MessageView()
     private let cover = MessageView()
     private var splash: SplashView?
+    private var backSwipe: BackSwipe?
 
     private let lock = AppLock()
     private let connection = NWPathMonitor()
@@ -48,7 +49,6 @@ final class ShopViewController: UIViewController {
 
         web.navigationDelegate = self
         web.uiDelegate = self
-        web.allowsBackForwardNavigationGestures = true
         web.accessibilityIdentifier = "shop"
         web.isOpaque = false
         web.backgroundColor = .white
@@ -93,6 +93,11 @@ final class ShopViewController: UIViewController {
         }
         NSLayoutConstraint.activate(constraints)
 
+        backSwipe = BackSwipe(web: web, in: view) { [weak self] in
+            guard let self else { return false }
+            return self.problem.isHidden && self.cover.isHidden && self.splash == nil
+        }
+
         observers = [
             web.observe(\.url) { [weak self] _, _ in self?.pageChanged() },
             web.observe(\.estimatedProgress) { [weak self] web, _ in self?.progress.setProgress(Float(web.estimatedProgress), animated: true) },
@@ -104,9 +109,6 @@ final class ShopViewController: UIViewController {
             if path.status == .satisfied, let self, self.failed != nil { self.tryAgain() }
         }
         connection.start(queue: .main)
-        #if DEBUG
-        watchSwipes()
-        #endif
 
         if requested == nil { playSplash() }
         load(requested ?? Site.home)
@@ -203,36 +205,7 @@ final class ShopViewController: UIViewController {
         web.scrollView.refreshControl = Site.isForm(url) ? nil : refresh
         showLockIfNeeded()
         readCookies()
-        #if DEBUG
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-            guard let self else { return }
-            self.note("page \(url.path) canGoBack \(self.web.canGoBack) list \(self.web.backForwardList.backList.map(\.url.path))")
-        }
-        #endif
     }
-
-    #if DEBUG
-    // TEMPORARY: what the back swipe does in the simulator.
-    private func note(_ text: String) {
-        guard UserDefaults.standard.string(forKey: "site") != nil, var parts = URLComponents(url: Site.home, resolvingAgainstBaseURL: true) else { return }
-        parts.path = "/__test/note"
-        parts.queryItems = [URLQueryItem(name: "text", value: text)]
-        if let url = parts.url { URLSession.shared.dataTask(with: url).resume() }
-    }
-
-    private func watchSwipes() {
-        for place in [web] + web.subviews + web.scrollView.subviews {
-            for gesture in place.gestureRecognizers ?? [] where gesture is UIPanGestureRecognizer {
-                note("gesture \(type(of: gesture)) on \(type(of: place)) enabled \(gesture.isEnabled)")
-                gesture.addTarget(self, action: #selector(swiped))
-            }
-        }
-    }
-
-    @objc private func swiped(_ gesture: UIGestureRecognizer) {
-        if gesture.state != .changed { note("\(type(of: gesture)) state \(gesture.state.rawValue) at \(gesture.location(in: web))") }
-    }
-    #endif
 
     /// Staff use the website. Their sign-in is ended here, so the app is never left half signed in.
     private func leaveBackOffice() {

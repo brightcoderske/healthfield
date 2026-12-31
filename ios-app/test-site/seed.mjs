@@ -35,6 +35,8 @@ const customer = await person("customer@example.test", "CUSTOMER", "Amina", "070
 await person("staff@example.test", "STAFF", "Staff", "0700000002");
 
 await db.query("UPDATE products SET image_url = '/healthfield-icon.png'");
+// Home shows four at a time and swaps them every few seconds: with more, one is replaced just as a test taps it.
+await db.query("UPDATE products SET is_featured = 0 WHERE id > 4");
 await db.query("UPDATE site_settings SET phone = '+254 700 000 000', whatsapp = '254700000000', mpesa_till_number = '000000', mpesa_account_name = 'TEST ONLY', online_mpesa_enabled = 0");
 const [[product]] = await db.query("SELECT id, name, price FROM products ORDER BY id LIMIT 1");
 for (const [number, status] of [["HF-TEST-1", "COMPLETED"], ["HF-TEST-2", "OUT_FOR_DELIVERY"]]) {
