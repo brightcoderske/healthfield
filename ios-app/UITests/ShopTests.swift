@@ -1,6 +1,6 @@
 import XCTest
 
-/// Uses the app like a customer, against the copy of the website in test-site/. The tests run in the order of their names.
+/// Uses the app like a customer, against the copy of the website in test-site/. Any of them can be run alone, or in any order.
 final class ShopTests: XCTestCase {
     private let app = XCUIApplication()
     private let phone = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -82,6 +82,15 @@ final class ShopTests: XCTestCase {
         see(greeting)
     }
 
+    /// Ends in the cart, with at least one thing in it.
+    private func openCart() {
+        menu("Home").tap()
+        see(text("Add Vitamin C")).tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cart ('")).firstMatch.waitForExistence(timeout: 15), "The menu does not count the cart")
+        menu("Cart").tap()
+        see(text("Proceed to checkout"))
+    }
+
     // MARK: Tests
 
     func test01Opening() {
@@ -104,11 +113,8 @@ final class ShopTests: XCTestCase {
         XCTAssertTrue(menu("Wishlist").isSelected)
         picture("03-wishlist")
         menu("Home").tap()
-        let add = see(text("Add Vitamin C"))
-        add.tap()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == 'Cart (1)'")).firstMatch.waitForExistence(timeout: 15), "The menu does not count the cart")
-        menu("Cart").tap()
-        see(text("Proceed to checkout"))
+        openCart()
+        XCTAssertEqual(menu("Cart").label, "Cart (1)")
         picture("04-cart")
         // Swiping from the left edge goes back.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.4)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.4)))
@@ -245,6 +251,8 @@ final class ShopTests: XCTestCase {
 
     func test08NoConnection() {
         start()
+        openCart()
+        menu("Home").tap()
         see(text("Panadol"))
         control("mode?value=down")
         menu("Cart").tap()
@@ -270,8 +278,8 @@ final class ShopTests: XCTestCase {
     func test09CheckoutLocation() {
         start()
         signInIfNeeded()
-        menu("Cart").tap()
-        see(text("Proceed to checkout")).tap()
+        openCart()
+        text("Proceed to checkout").tap()
         let here = see(text("Use my current location"))
         picture("17-checkout")
         here.tap()

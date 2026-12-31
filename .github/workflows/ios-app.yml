@@ -15,60 +15,94 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  website:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npx --yes pnpm@11.9.0 install --frozen-lockfile
+      - name: Build the API and the website
+        run: |
+          npm run build:api & api=$!
+          npm run build
+          wait $api
+          tar -czf website.tar.gz --exclude=.next/cache .next api-service/dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: website
+          path: website.tar.gz
+          retention-days: 1
+
+  # The screens are tested in three simulators at once. Every test makes what it needs, so none waits for another.
   simulator:
+    needs: website
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: shopping
+            tests: test01Opening test02MenuAndCart test08NoConnection test10Share
+          - part: account
+            tests: test03SignInLastsAfterClosing test04OrderAndQuestion test05Notifications test11SignOutThenTerms test12StaffAreSentToTheWebsite
+          - part: phone
+            tests: test06Prescription test07FaceID test09CheckoutLocation
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       SIMULATOR: iPhone 17
     steps:
       - uses: actions/checkout@v7
 
+      # The first start of a simulator takes minutes, so it begins before everything else.
+      - name: Start the simulator
+        run: |
+          mkdir -p ios-app/build
+          xcrun simctl boot "$SIMULATOR"
+
       - uses: actions/setup-node@v7
         with:
           node-version: 24
 
-      # The website is made ready while the app is being built.
-      - name: Start making the website ready
-        run: |
-          mkdir -p ios-app/build
-          cat > "$RUNNER_TEMP/website.sh" <<'SCRIPT'
-          set -euo pipefail
-          brew install mysql@8.4 >/dev/null
-          "$(brew --prefix mysql@8.4)/bin/mysqld" --initialize-insecure --datadir="$RUNNER_TEMP/mysql"
-          nohup "$(brew --prefix mysql@8.4)/bin/mysqld" --datadir="$RUNNER_TEMP/mysql" --bind-address=127.0.0.1 --mysqlx=OFF > "$RUNNER_TEMP/mysqld.log" 2>&1 &
-          npx --yes pnpm@11.9.0 install --frozen-lockfile
-          npm run build:api
-          npm run build
-          bash ios-app/test-site/certificates.sh
-          node ios-app/test-site/seed.mjs
-          SCRIPT
-          (bash "$RUNNER_TEMP/website.sh" > ios-app/build/website.log 2>&1; echo $? > "$RUNNER_TEMP/website.done") &
+      - uses: actions/download-artifact@v8
+        with:
+          name: website
 
-      - name: Build the app
-        working-directory: ios-app
+      - name: Build the app, and make the website ready
         run: |
-          set -o pipefail
-          brew install xcodegen >/dev/null
-          xcodegen generate
+          set -euo pipefail
+          tar -xzf website.tar.gz
+          website() {
+            set -euo pipefail
+            brew install mysql@8.4 >/dev/null
+            local mysql; mysql="$(brew --prefix mysql@8.4)/bin/mysqld"
+            "$mysql" --initialize-insecure --datadir="$RUNNER_TEMP/mysql"
+            nohup "$mysql" --datadir="$RUNNER_TEMP/mysql" --bind-address=127.0.0.1 --mysqlx=OFF > "$RUNNER_TEMP/mysqld.log" 2>&1 &
+            npx --yes pnpm@11.9.0 install --frozen-lockfile --prod
+            bash ios-app/test-site/certificates.sh
+            node ios-app/test-site/seed.mjs
+          }
+          curl -sfL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          (website) > ios-app/build/website.log 2>&1 & ready=$!
+          cd ios-app
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
           xcodebuild -version
           # Signed with "-": by nobody. It is enough for a simulator, and keeps what the app is allowed to do.
           xcodebuild build-for-testing -project Healthfield.xcodeproj -scheme Healthfield \
             -destination "platform=iOS Simulator,name=$SIMULATOR,OS=26.5" -derivedDataPath build/derived \
-            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO 2>&1 | tee build/build.log | grep -E "(error|warning):|BUILD|TEST" | sort -u
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > build/build.log 2>&1 || { grep -E "error:" build/build.log | sort -u; exit 1; }
+          grep -E "ios-app/.*(warning|error):|\*\*" build/build.log | sort -u
+          wait $ready || { tail -n 30 build/website.log; exit 1; }
 
-      - name: Start the simulator
+      - name: Start the website in the simulator's reach
+        timeout-minutes: 15
         run: |
-          xcrun simctl boot "$SIMULATOR" || true
           xcrun simctl bootstatus "$SIMULATOR" -b
-          # The pharmacy's area, so that the location at checkout can be recognised.
-          xcrun simctl location booted set -1.1018,37.0144
-
-      - name: Start the website
-        run: |
-          for i in $(seq 1 240); do [ -f "$RUNNER_TEMP/website.done" ] && break; sleep 5; done
-          tail -n 25 ios-app/build/website.log
-          [ "$(cat "$RUNNER_TEMP/website.done")" = 0 ]
+          xcrun simctl location booted set -1.1018,37.0144 # the pharmacy's area
           xcrun simctl keychain booted add-root-cert ios-app/build/certificates/ca.pem
           nohup node ios-app/test-site/serve.mjs > ios-app/build/site.log 2>&1 &
           for i in $(seq 1 60); do curl -sfk https://localhost:3443/health >/dev/null && exit 0; sleep 1; done
@@ -78,20 +112,22 @@ jobs:
         working-directory: ios-app
         run: |
           set -o pipefail
+          only=(-only-testing:HealthfieldTests)
+          for test in ${{ matrix.tests }}; do only+=("-only-testing:HealthfieldUITests/ShopTests/$test"); done
           xcodebuild test-without-building -project Healthfield.xcodeproj -scheme Healthfield \
             -destination "platform=iOS Simulator,name=$SIMULATOR,OS=26.5" -derivedDataPath build/derived \
-            -resultBundlePath build/tests.xcresult -parallel-testing-enabled NO 2>&1 | tee build/test.log | grep -E "Test Case|error:|Executed|\*\*"
+            -parallel-testing-enabled NO "${only[@]}" 2>&1 | tee build/test.log | grep -E "Test Case.*(passed|failed)|error:|Executed|\*\*"
 
       - name: Collect the logs
         if: always()
         run: |
           mkdir -p ios-app/build/screenshots ios-app/build/logs
-          cp ios-app/build/*.log ios-app/build/logs/ || true
+          for log in ios-app/build/*.log; do cp "$log" "ios-app/build/logs/${{ matrix.part }}-$(basename "$log")"; done
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: iphone-screenshots
+          name: iphone-${{ matrix.part }}
           path: |
             ios-app/build/screenshots
             ios-app/build/logs
@@ -108,7 +144,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: iphone-screenshots
+          pattern: iphone-*
+          merge-multiple: true
           path: results
       - name: Replace the ios-results branch
         env:

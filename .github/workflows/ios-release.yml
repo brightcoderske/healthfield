@@ -1,0 +1,58 @@
+# Signs the iPhone app and sends it to App Store Connect. Runs only by hand, and only once the Apple
+# account exists and its key is saved in GitHub's secrets: see ios-app/README.md.
+name: iPhone app release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: ios-release
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 40
+    # A GitHub "environment", so that a person can be asked to approve each release.
+    environment: app-store
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Save the Apple key for this run
+        env:
+          KEY: ${{ secrets.APP_STORE_CONNECT_KEY }}
+        run: |
+          for name in TEAM KEY_ID ISSUER KEY; do [ -n "${!name}" ] || { echo "::error::The secret for $name is missing. See ios-app/README.md."; exit 1; }; done
+          umask 077
+          printf '%s' "$KEY" > "$RUNNER_TEMP/apple.p8"
+
+      - name: Build, sign and send
+        working-directory: ios-app
+        run: |
+          brew install xcodegen >/dev/null
+          xcodegen generate
+          apple=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/apple.p8" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          xcodebuild archive -quiet -project Healthfield.xcodeproj -scheme Healthfield -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/Healthfield.xcarchive" DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" "${apple[@]}"
+          cat > "$RUNNER_TEMP/export.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Healthfield.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" "${apple[@]}"
+
+      - name: Remove the Apple key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/apple.p8"
