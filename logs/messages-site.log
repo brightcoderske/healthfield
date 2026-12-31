@@ -1,0 +1,6 @@
+Test site: https://localhost:3443
+Background jobs are off (BACKGROUND_JOBS=false).
+Healthfield Pharmacy is ready on 127.0.0.1:3444 (API embedded)
+Storefront reaches the embedded API at http://127.0.0.1:50316
+Embedded API self-test: 200
+Sending the notification failed: no answer in 25 seconds

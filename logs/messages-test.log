@@ -1,0 +1,651 @@
+Command line invocation:
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project Healthfield.xcodeproj -scheme Healthfield -destination id=2842ADE0-EA39-4B18-B79F-3874B9EB5ECE -derivedDataPath build/derived -retry-tests-on-failure -test-iterations 2 -parallel-testing-enabled NO "-only-testing:HealthfieldTests" "-only-testing:HealthfieldUITests/ShopTests/test05Notifications" "-only-testing:HealthfieldUITests/ShopTests/test08NoConnection" "-only-testing:HealthfieldUITests/ShopTests/test11SignOutThenTerms"
+
+Retrying tests on failure. Running tests repeatedly up to 2 times.
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:2842ADE0-EA39-4B18-B79F-3874B9EB5ECE, OS:26.5, name:iPhone 17 }
+{ platform:iOS Simulator, arch:x86_64, id:2842ADE0-EA39-4B18-B79F-3874B9EB5ECE, OS:26.5, name:iPhone 17 }
+2026-12-31 13:24:48.110923+0000 Healthfield[23384:68511] [default] Failed to resolve host network app id to config: bundleID: com.apple.WebKit.Networking instance ID: Optional([_EXExtensionInstanceIdentifier: 95175A1B-5A9D-487F-B54A-418F6861AC20])
+2026-12-31 13:24:48.732682+0000 Healthfield[23384:68572] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-31 13:24:48.825121+0000 Healthfield[23384:68515] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+2026-12-31 13:24:49.723651+0000 Healthfield[23384:67972] [Process] Networking process (0x112124190) took 1.616731 seconds to launch
+2026-12-31 13:24:50.352509+0000 Healthfield[23384:67972] [ResourceLoadStatistics] Failed to request storage access quirks from WebPrivacy.
+2026-12-31 13:24:50.352825+0000 Healthfield[23384:67972] [ResourceLoadStatistics] Failed to request known fingerprinting scripts from WebPrivacy: Error Domain=WebPrivacyErrorDomain Code=1001 "List data not found" UserInfo={NSLocalizedDescription=List data not found}
+2026-12-31 13:24:50.352966+0000 Healthfield[23384:67972] [ResourceLoadStatistics] Failed to request storage access user agent string quirks from WebPrivacy.
+2026-12-31 13:24:50.436523+0000 Healthfield[23384:67972] [ResourceLoadStatistics] Failed to request query parameters from WebPrivacy.
+2026-12-31 13:24:51.482284+0000 Healthfield[23384:68633] [ResourceLoadStatistics] WebContent[23617] Unable to filter tracking query parameters (missing data)
+Test Suite 'All tests' started at 2026-12-31 13:24:52.596.
+Test Suite 'HealthfieldTests.xctest' started at 2026-12-31 13:24:52.599.
+Test Suite 'SiteTests' started at 2026-12-31 13:24:52.599.
+Test Case '-[HealthfieldTests.SiteTests testCartCount]' started (Iteration 1 of 2).
+Test Case '-[HealthfieldTests.SiteTests testCartCount]' passed (0.007 seconds).
+Test Case '-[HealthfieldTests.SiteTests testLinksGoToTheAddressTheCustomerIsSignedInAt]' started (Iteration 1 of 2).
+Test Case '-[HealthfieldTests.SiteTests testLinksGoToTheAddressTheCustomerIsSignedInAt]' passed (0.001 seconds).
+Test Case '-[HealthfieldTests.SiteTests testMenuFollowsThePage]' started (Iteration 1 of 2).
+Test Case '-[HealthfieldTests.SiteTests testMenuFollowsThePage]' passed (0.002 seconds).
+Test Case '-[HealthfieldTests.SiteTests testNotificationPathsStayOnTheWebsite]' started (Iteration 1 of 2).
+Test Case '-[HealthfieldTests.SiteTests testNotificationPathsStayOnTheWebsite]' passed (0.011 seconds).
+Test Case '-[HealthfieldTests.SiteTests testPersonalPagesAndForms]' started (Iteration 1 of 2).
+Test Case '-[HealthfieldTests.SiteTests testPersonalPagesAndForms]' passed (0.001 seconds).
+Test Case '-[HealthfieldTests.SiteTests testTrackersAreNotLoaded]' started (Iteration 1 of 2).
+2026-12-31 13:24:53.332027+0000 Healthfield[23384:68633] [ResourceLoadStatistics] WebContent[23665] Unable to hide query parameters from script (missing data)
+2026-12-31 13:24:53.389980+0000 Healthfield[23384:67972] [ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+2026-12-31 13:24:53.449621+0000 Healthfield[23384:68633] [ResourceLoadStatistics] WebContent[23669] Unable to hide query parameters from script (missing data)
+2026-12-31 13:24:53.453254+0000 Healthfield[23384:67972] [ResourceLoadStatistics] Failed to request allowed query parameters from WebPrivacy.
+2026-12-31 13:24:54.052627+0000 Healthfield[23384:67972] [ResourceLoadStatistics] Failed to request restricted opener domains from WebPrivacy
+2026-12-31 13:24:54.130961+0000 Healthfield[23384:68633] [com.apple.WebKit.WebContent] WebContent[23665] makeImagePlus:3799: *** ERROR: 'WEBP'-_reader->initImage[0] failed err=-50
+2026-12-31 13:24:54.183258+0000 Healthfield[23384:68633] [ProcessSuspension] WebContent[23669] 0x10f05c100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+2026-12-31 13:24:54.191679+0000 Healthfield[23384:68513] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 23669 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 23669 does not exist}>
+2026-12-31 13:24:54.192144+0000 Healthfield[23384:68513] [ProcessSuspension] 0x1121c4480 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=23669, error: (null)
+2026-12-31 13:24:54.193046+0000 Healthfield[23384:68513] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 23669 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 23669 does not exist}>
+2026-12-31 13:24:54.193388+0000 Healthfield[23384:68513] [ProcessSuspension] 0x1121c4600 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=23669, error: (null)
+2026-12-31 13:24:54.321156+0000 Healthfield[23384:68633] [com.apple.WebKit.WebContent] WebContent[23665] makeImagePlus:3799: *** ERROR: 'WEBP'-_reader->initImage[0] failed err=-50
+2026-12-31 13:24:54.754537+0000 Healthfield[23384:68633] [ResourceLoadStatistics] WebContent[23687] Unable to hide query parameters from script (missing data)
+2026-12-31 13:24:55.240781+0000 Healthfield[23384:68633] [ProcessSuspension] WebContent[23687] 0x10d05c100 - [sessionID=1] WebProcess::updateFreezerStatus: isFreezable=1, error=-1
+Test Case '-[HealthfieldTests.SiteTests testTrackersAreNotLoaded]' passed (2.621 seconds).
+Test Case '-[HealthfieldTests.SiteTests testWhatOpensWhere]' started (Iteration 1 of 2).
+Test Case '-[HealthfieldTests.SiteTests testWhatOpensWhere]' passed (0.001 seconds).
+Test Suite 'SiteTests' passed at 2026-12-31 13:24:55.251.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 2.644 (2.652) seconds
+Test Suite 'HealthfieldTests.xctest' passed at 2026-12-31 13:24:55.252.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 2.644 (2.653) seconds
+Test Suite 'All tests' passed at 2026-12-31 13:24:55.252.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 2.644 (2.656) seconds
+2026-12-31 13:24:55.267162+0000 Healthfield[233842026-12-31 13:24:55.509320+0000 Healthfield[23384:68633] [com.apple.WebKit.WebContent] WebContent[23665] makeImagePlus:3799: *** ERROR: 'WEBP'-_reader->initImage[0] failed err=-50
+:68569] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 23687 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 23687 does not exist}>
+2026-12-31 13:24:55.616477+0000 Healthfield[23384:68633] [com.apple.WebKit.WebContent] WebContent[23665] makeImagePlus:3799: *** ERROR: 'WEBP'-_reader->initImage[0] failed err=-50
+2026-12-31 13:24:55.617042+0000 Healthfield[23384:68569] [ProcessSuspension] 0x1121c4600 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'XPCConnectionTerminationWatchdog' for process with PID=23687, error: (null)
+2026-12-31 13:24:55.618454+0000 Healthfield[23384:68569] [assertion] Error acquiring assertion: <Error Domain=RBSAssertionErrorDomain Code=2 "Specified target process 23687 does not exist" UserInfo={NSLocalizedFailureReason=Specified target process 23687 does not exist}>
+2026-12-31 13:24:55.633919+0000 Healthfield[23384:68569] [ProcessSuspension] 0x1121c46c0 - ProcessAssertion::acquireSync Failed to acquire RBS assertion 'WebProcess NearSuspended Assertion' for process with PID=23687, error: (null)
+2026-12-31 13:25:01.590795+0000 HealthfieldUITests-Runner[23801:69331] [Default] Running tests...
+2026-12-31 13:25:01.678842+0000 HealthfieldUITests-Runner[23801:69405] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-31 13:25:03.805504+0000 HealthfieldUITests-Runner[23801:69405] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+objc[23801]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x1068ec310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x107260398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'Selected tests' started at 2026-12-31 13:25:08.810.
+Test Suite 'HealthfieldUITests.xctest' started at 2026-12-31 13:25:08.862.
+Test Suite 'ShopTests' started at 2026-12-31 13:25:08.864.
+Test Case '-[HealthfieldUITests.ShopTests test05Notifications]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2026-12-31 13:25:08.867
+    t =     1.24s Set Up
+2026-12-31 13:25:10.314096+0000 HealthfieldUITests-Runner[23801:69408] [connection] nw_socket_handle_socket_event [C1.1.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:25:10.316349+0000 HealthfieldUITests-Runner[23801:69408] [connection] nw_endpoint_flow_failed_with_error [C1.1.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:25:10.317941+0000 HealthfieldUITests-Runner[23801:69408] [connection] nw_endpoint_flow_failed_with_error [C1.1.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+    t =     3.27s Open ke.co.healthfieldpharmacy.app
+    t =     3.27s     Launch ke.co.healthfieldpharmacy.app
+2026-12-31 13:25:14.587 xcodebuild[21769:63858] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-31 13:25:14.587 xcodebuild[21769:63858] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     8.11s         Setting up automation session
+    t =    11.57s         Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    13.27s Waiting 30.0s for "menu.Home" Button to exist
+    t =    14.34s     Checking `Expect predicate `existsNoRetry == 1` for object "menu.Home" Button`
+    t =    14.34s         Checking existence of `"menu.Home" Button`
+    t =    14.49s Waiting 90.0s for "splash" Other to not exist
+    t =    15.55s     Checking `Expect predicate `existsNoRetry == 0` for object "splash" Other`
+    t =    15.55s         Checking existence of `"splash" Other`
+    t =    16.49s Ignoring failure to get hierarchy for remote element in process 24214 (Error getting main window kAXErrorServerNotFound)
+    t =    16.75s         Capturing element debug description
+    t =    17.50s     Checking `Expect predicate `existsNoRetry == 0` for object "splash" Other`
+    t =    17.50s         Checking existence of `"splash" Other`
+    t =    22.56s         Capturing element debug description
+    t =    23.49s     Checking `Expect predicate `existsNoRetry == 0` for object "splash" Other`
+    t =    23.49s         Checking existence of `"splash" Other`
+    t =    23.60s Tap "menu.Account" Button
+    t =    23.60s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    23.61s     Find the "menu.Account" Button
+    t =    23.71s     Check for interrupting elements affecting "menu.Account" Button
+    t =    40.83s     Synthesize event
+    t =    41.87s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    41.89s Checking existence of `SecureTextField (First Match)`
+    t =    42.24s Waiting 1.0s for Any (First Match) to exist
+    t =    43.24s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    43.25s         Checking existence of `Any (First Match)`
+    t =    43.55s         Capturing element debug description
+    t =    43.56s     Checking existence of `Any (First Match)`
+    t =    45.14s Collecting debug information to assist test failure triage
+    t =    45.14s     Requesting snapshot of accessibility hierarchy for app with pid 24171
+    t =    45.80s Checking existence of `SecureTextField (First Match)`
+    t =    46.70s Waiting 1.0s for Any (First Match) to exist
+    t =    47.75s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    47.76s         Checking existence of `Any (First Match)`
+    t =    47.88s         Capturing element debug description
+    t =    47.89s     Checking existence of `Any (First Match)`
+    t =    48.38s Collecting debug information to assist test failure triage
+    t =    48.38s     Requesting snapshot of accessibility hierarchy for app with pid 24171
+    t =    48.54s Checking existence of `SecureTextField (First Match)`
+    t =    48.65s Checking existence of `SecureTextField (First Match)`
+    t =    48.78s Checking existence of `SecureTextField (First Match)`
+    t =    48.94s Checking existence of `SecureTextField (First Match)`
+    t =    49.02s Checking existence of `SecureTextField (First Match)`
+    t =    49.10s Checking existence of `SecureTextField (First Match)`
+    t =    49.16s Checking existence of `SecureTextField (First Match)`
+    t =    49.26s Checking existence of `SecureTextField (First Match)`
+    t =    49.32s Checking existence of `SecureTextField (First Match)`
+    t =    49.40s Checking existence of `SecureTextField (First Match)`
+    t =    49.46s Checking existence of `SecureTextField (First Match)`
+    t =    49.53s Checking existence of `SecureTextField (First Match)`
+    t =    49.66s Checking existence of `SecureTextField (First Match)`
+    t =    49.71s Checking existence of `SecureTextField (First Match)`
+    t =    49.80s Checking existence of `SecureTextField (First Match)`
+    t =    49.87s Checking existence of `SecureTextField (First Match)`
+    t =    49.96s Checking existence of `SecureTextField (First Match)`
+    t =    50.04s Checking existence of `SecureTextField (First Match)`
+    t =    50.17s Checking existence of `SecureTextField (First Match)`
+    t =    50.33s Checking existence of `SecureTextField (First Match)`
+    t =    50.39s Checking existence of `SecureTextField (First Match)`
+    t =    50.51s Checking existence of `SecureTextField (First Match)`
+    t =    50.59s Checking existence of `SecureTextField (First Match)`
+    t =    50.71s Checking existence of `SecureTextField (First Match)`
+    t =    50.79s Checking existence of `SecureTextField (First Match)`
+    t =    50.96s Checking existence of `SecureTextField (First Match)`
+    t =    51.30s Checking existence of `SecureTextField (First Match)`
+    t =    51.50s Checking existence of `SecureTextField (First Match)`
+    t =    51.69s Tap "menu.Account" Button
+    t =    51.69s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    51.70s     Find the "menu.Account" Button
+    t =    51.94s     Check for interrupting elements affecting "menu.Account" Button
+    t =    52.07s     Synthesize event
+    t =    52.47s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    52.48s Waiting 30.0s for TextField (First Match) to exist
+    t =    53.53s     Checking `Expect predicate `existsNoRetry == 1` for object TextField (First Match)`
+    t =    53.54s         Checking existence of `TextField (First Match)`
+    t =    53.62s Tap TextField (First Match)
+    t =    53.62s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    53.63s     Find the TextField (First Match)
+    t =    53.72s     Check for interrupting elements affecting "Email address" TextField
+    t =    53.80s     Synthesize event
+    t =    56.30s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    71.02s Checking `Expect predicate `hasKeyboardFocus == 1` for object "Email address" TextField`
+    t =    71.04s     Find the "Email address" TextField
+    t =    71.49s Type 'customer@example.t...' into "Email address" TextField
+    t =    71.50s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    71.51s     Find the "Email address" TextField
+    t =    71.82s     Check for interrupting elements affecting "Email address" TextField
+    t =    71.98s     Synthesize event
+    t =    72.58s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    73.15s Waiting 30.0s for SecureTextField (First Match) to exist
+    t =    74.17s     Checking `Expect predicate `existsNoRetry == 1` for object SecureTextField (First Match)`
+    t =    74.17s         Checking existence of `SecureTextField (First Match)`
+    t =    74.53s Tap SecureTextField (First Match)
+    t =    74.53s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    74.53s     Find the SecureTextField (First Match)
+    t =    74.89s     Check for interrupting elements affecting "Password" SecureTextField
+    t =    75.00s     Synthesize event
+    t =    75.53s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    76.76s Checking `Expect predicate `hasKeyboardFocus == 1` for object "Password" SecureTextField`
+    t =    76.76s     Find the "Password" SecureTextField
+    t =    78.90s Type '<redacted>' into "Password" SecureTextField
+    t =    78.90s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    78.92s     Find the "Password" SecureTextField
+    t =    79.24s     Check for interrupting elements affecting "Password" SecureTextField
+    t =    79.36s     Synthesize event
+    t =    79.92s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    79.99s Checking existence of `"Not Now" Button`
+    t =    80.76s Waiting 4.0s for "Not Now" Button to exist
+    t =    81.79s     Checking `Expect predicate `existsNoRetry == 1` for object "Not Now" Button`
+    t =    81.80s         Checking existence of `"Not Now" Button`
+    t =    85.09s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =    85.10s         Capturing element debug description
+    t =    85.10s     Checking existence of `"Not Now" Button`
+    t =    85.10s         Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =    85.51s         Find: Descendants matching type Button
+    t =    85.51s Collecting debug information to assist test failure triage
+    t =    85.51s     Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =    85.62s Waiting 30.0s for Any (First Match) to exist
+    t =    86.66s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    86.66s         Checking existence of `Any (First Match)`
+    t =    89.04s Tap "menu.Account" Button
+    t =    89.04s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    89.05s     Find the "menu.Account" Button
+    t =    89.26s     Check for interrupting elements affecting "menu.Account" Button
+    t =    89.37s     Synthesize event
+    t =    89.72s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    89.72s Waiting 30.0s for Any (First Match) to exist
+    t =    90.73s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    90.74s         Checking existence of `Any (First Match)`
+    t =    92.27s Waiting 30.0s for Any (First Match) to exist
+    t =    93.33s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    93.33s         Checking existence of `Any (First Match)`
+    t =    93.53s Tap "Turn on" Button
+    t =    93.53s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    93.53s     Find the "Turn on" Button
+    t =    93.69s     Check for interrupting elements affecting "Turn on" Button
+    t =    93.81s     Synthesize event
+    t =    94.14s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    94.14s Waiting 10.0s for "Allow" Button to exist
+    t =    95.15s     Checking `Expect predicate `existsNoRetry == 1` for object "Allow" Button`
+    t =    95.15s         Checking existence of `"Allow" Button`
+    t =    95.15s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =    99.88s             Find: Descendants matching type Button
+    t =    99.89s             Find: Elements matching predicate '"Allow" IN identifiers'
+2026-12-31 13:26:49.809177+0000 HealthfieldUITests-Runner[23801:73865] [connection] nw_socket_handle_socket_event [C2.1.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:26:49.809624+0000 HealthfieldUITests-Runner[23801:73865] [connection] nw_endpoint_flow_failed_with_error [C2.1.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:26:49.809847+0000 HealthfieldUITests-Runner[23801:73865] [connection] nw_endpoint_flow_failed_with_error [C2.1.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+    t =   101.02s Tap "Allow" Button
+    t =   101.02s     Wait for com.apple.springboard to idle
+    t =   101.03s     Find the "Allow" Button
+    t =   101.04s         Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   101.08s         Find: Descendants matching type Button
+    t =   101.08s         Find: Elements matching predicate '"Allow" IN identifiers'
+    t =   101.08s     Check for interrupting elements affecting "Allow" Button
+    t =   101.09s         Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   101.15s         Find: Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7
+    t =   101.16s Failed to construct element query matching interruption. Interrupting element Alert, foreground application Application 'com.apple.springboard', element application: (null). If your test failed after this unhandled interruption, please file a bug and attach your .xcresult bundle.
+    t =   101.16s     Synthesize event
+    t =   101.62s     Wait for com.apple.springboard to idle
+    t =   101.80s Waiting 40.0s for Any (First Match) to exist
+    t =   102.83s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   102.84s         Checking existence of `Any (First Match)`
+    t =   103.09s         Capturing element debug description
+    t =   103.82s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   103.82s         Checking existence of `Any (First Match)`
+    t =   103.92s         Capturing element debug description
+    t =   104.86s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   104.86s         Checking existence of `Any (First Match)`
+    t =   105.02s         Capturing element debug description
+    t =   105.84s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   105.84s         Checking existence of `Any (First Match)`
+    t =   105.97s         Capturing element debug description
+    t =   106.81s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   106.81s         Checking existence of `Any (First Match)`
+    t =   106.99s         Capturing element debug description
+    t =   107.81s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   107.81s         Checking existence of `Any (First Match)`
+    t =   107.95s         Capturing element debug description
+    t =   108.86s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   108.86s         Checking existence of `Any (First Match)`
+    t =   109.03s         Capturing element debug description
+    t =   109.87s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   109.88s         Checking existence of `Any (First Match)`
+    t =   111.59s         Capturing element debug description
+    t =   111.90s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   111.91s         Checking existence of `Any (First Match)`
+    t =   112.27s         Capturing element debug description
+    t =   112.81s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   112.81s         Checking existence of `Any (First Match)`
+    t =   112.93s         Capturing element debug description
+    t =   113.86s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   113.86s         Checking existence of `Any (First Match)`
+    t =   114.01s         Capturing element debug description
+    t =   114.82s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   114.82s         Checking existence of `Any (First Match)`
+    t =   114.99s         Capturing element debug description
+    t =   115.81s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   115.81s         Checking existence of `Any (First Match)`
+    t =   115.95s         Capturing element debug description
+    t =   116.86s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   116.86s         Checking existence of `Any (First Match)`
+    t =   117.05s         Capturing element debug description
+    t =   117.89s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   117.89s         Checking existence of `Any (First Match)`
+    t =   118.04s         Capturing element debug description
+    t =   118.88s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   118.88s         Checking existence of `Any (First Match)`
+    t =   119.15s         Capturing element debug description
+    t =   119.82s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   119.82s         Checking existence of `Any (First Match)`
+    t =   119.99s         Capturing element debug description
+    t =   120.82s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   120.82s         Checking existence of `Any (First Match)`
+    t =   121.07s         Capturing element debug description
+    t =   121.81s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   121.81s         Checking existence of `Any (First Match)`
+    t =   121.99s         Capturing element debug description
+    t =   122.82s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   122.82s         Checking existence of `Any (First Match)`
+    t =   123.10s         Capturing element debug description
+    t =   123.83s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   123.83s         Checking existence of `Any (First Match)`
+2026-12-31 13:27:13.076679+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_socket_handle_socket_event [C3.1.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:27:13.077032+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_endpoint_flow_failed_with_error [C3.1.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:27:13.077192+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_endpoint_flow_failed_with_error [C3.1.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+    t =   126.64s Tap "menu.Home" Button
+    t =   126.64s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =   126.64s     Find the "menu.Home" Button
+    t =   126.87s     Check for interrupting elements affecting "menu.Home" Button
+    t =   127.01s     Synthesize event
+    t =   127.39s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =   127.40s Waiting 30.0s for Any (First Match) to exist
+    t =   128.46s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   128.47s         Checking existence of `Any (First Match)`
+    t =   162.96s Waiting 15.0s for Any (First Match) to exist
+    t =   163.97s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   163.97s         Checking existence of `Any (First Match)`
+    t =   163.97s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   164.14s         Capturing element debug description
+    t =   165.00s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   165.00s         Checking existence of `Any (First Match)`
+    t =   165.00s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   165.07s         Capturing element debug description
+    t =   166.02s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   166.02s         Checking existence of `Any (First Match)`
+    t =   166.02s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   166.11s         Capturing element debug description
+    t =   167.05s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   167.05s         Checking existence of `Any (First Match)`
+    t =   167.05s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   167.12s         Capturing element debug description
+    t =   167.98s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   167.98s         Checking existence of `Any (First Match)`
+    t =   167.99s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   168.45s         Capturing element debug description
+    t =   169.03s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   169.04s         Checking existence of `Any (First Match)`
+    t =   169.06s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   170.04s Tap Application 'com.apple.springboard'[0.50, 0.10]
+    t =   170.04s     Wait for com.apple.springboard to idle
+    t =   170.06s     Find the Application 'com.apple.springboard'
+    t =   170.06s         Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   170.12s     Check for interrupting elements affecting " " Application
+    t =   170.12s         Wait for ke.co.healthfieldpharmacy.app to idle
+    t =   171.87s         Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   171.94s         Find: Descendants matching predicate identifier == "NotificationShortLookView" OR elementType == 7
+    t =   171.99s Failed to construct element query matching interruption. Interrupting element BannerNotification, {{8.0, 58.7}, {386.0, 66.0}}, identifier: 'NotificationShortLookView', foreground application Application 'com.apple.springboard', element application: (null). If your test failed after this unhandled interruption, please file a bug and attach your .xcresult bundle.
+    t =   171.99s     Synthesize event
+    t =   172.02s         Find the Application 'com.apple.springboard'
+    t =   172.02s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   172.08s         Find the Application 'com.apple.springboard'
+    t =   172.09s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   172.17s         Find the Application 'com.apple.springboard'
+    t =   172.17s             Requesting snapshot of accessibility hierarchy for app with pid 2153
+    t =   172.81s     Wait for com.apple.springboard to idle
+2026-12-31 13:28:02.653038+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_socket_handle_socket_event [C4.1.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:28:02.654330+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_endpoint_flow_failed_with_error [C4.1.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:28:02.654700+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_endpoint_flow_failed_with_error [C4.1.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+    t =   174.59s Waiting 10.0s for Any (First Match) to exist
+    t =   175.65s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   175.66s         Checking existence of `Any (First Match)`
+    t =   176.08s Waiting 10.0s for Any (First Match) to exist
+    t =   177.12s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   177.12s         Checking existence of `Any (First Match)`
+    t =   177.18s Waiting 10.0s for Any (First Match) to exist
+    t =   178.23s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   178.23s         Checking existence of `Any (First Match)`
+    t =   178.37s Waiting 10.0s for Any (First Match) to exist
+    t =   179.41s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   179.42s         Checking existence of `Any (First Match)`
+    t =   179.50s Waiting 30.0s for Any (First Match) to exist
+    t =   180.55s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =   180.55s         Checking existence of `Any (First Match)`
+    t =   180.66s Find the "menu.Orders" Button
+    t =   180.74s Tear Down
+2026-12-31 13:28:09.614012+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_socket_handle_socket_event [C5.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:28:09.614374+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_endpoint_flow_failed_with_error [C5.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:28:09.614713+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_endpoint_flow_failed_with_error [C5.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+Test Case '-[HealthfieldUITests.ShopTests test05Notifications]' passed (181.472 seconds).
+Test Case '-[HealthfieldUITests.ShopTests test08NoConnection]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2026-12-31 13:28:10.343
+    t =     0.09s Set Up
+    t =     0.09s Open ke.co.healthfieldpharmacy.app
+    t =     0.09s     Launch ke.co.healthfieldpharmacy.app
+    t =     0.09s         Terminate ke.co.healthfieldpharmacy.app:24171
+2026-12-31 13:28:11.709 xcodebuild[21769:63858] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-31 13:28:11.709 xcodebuild[21769:63858] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.90s         Setting up automation session
+    t =     9.44s         Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    12.66s Waiting 30.0s for "menu.Home" Button to exist
+    t =    13.73s     Checking `Expect predicate `existsNoRetry == 1` for object "menu.Home" Button`
+    t =    13.73s         Checking existence of `"menu.Home" Button`
+    t =    14.61s Waiting 90.0s for "splash" Other to not exist
+    t =    15.68s     Checking `Expect predicate `existsNoRetry == 0` for object "splash" Other`
+    t =    15.68s         Checking existence of `"splash" Other`
+    t =    18.56s Ignoring failure to get hierarchy for remote element in process 29395 (Error getting main window kAXErrorServerNotFound)
+    t =    23.34s         Capturing element debug description
+    t =    23.69s     Checking `Expect predicate `existsNoRetry == 0` for object "splash" Other`
+    t =    23.70s         Checking existence of `"splash" Other`
+    t =    29.79s Tap "menu.Home" Button
+    t =    29.79s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    29.87s     Find the "menu.Home" Button
+    t =    39.31s     Check for interrupting elements affecting "menu.Home" Button
+    t =    43.68s     Synthesize event
+    t =    45.64s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    45.66s Waiting 30.0s for Any (First Match) to exist
+    t =    46.75s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    46.76s         Checking existence of `Any (First Match)`
+    t =    48.83s Tap Any (First Match)
+    t =    48.83s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    49.31s     Find the Any (First Match)
+    t =    50.94s     Check for interrupting elements affecting "View Vitamin C 1000mg" Link
+    t =    54.14s     Synthesize event
+    t =    54.29s         Scroll element to visible
+    t =    54.39s         Find the "View Vitamin C 1000mg" Link
+    t =    56.11s         Computed hit point {104, 412} after scrolling to visible
+    t =    56.42s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    57.73s Waiting 30.0s for Any (First Match) to exist
+    t =    58.79s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    58.80s         Checking existence of `Any (First Match)`
+    t =    61.19s         Capturing element debug description
+    t =    61.82s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    61.82s         Checking existence of `Any (First Match)`
+    t =    63.61s Waiting 30.0s for Button (First Match) to exist
+    t =    64.66s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    64.66s         Checking existence of `Button (First Match)`
+    t =    65.59s Find the Button (First Match)
+    t =    66.40s Tap Target Application 'ke.co.healthfieldpharmacy.app'[0.00, 0.00] -> (201.0, 446.0)
+    t =    66.40s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    66.46s     Find the Target Application 'ke.co.healthfieldpharmacy.app'
+    t =    66.59s     Check for interrupting elements affecting "Healthfield" Application
+    t =    67.13s     Synthesize event
+    t =    67.15s         Find the Target Application 'ke.co.healthfieldpharmacy.app'
+    t =    67.25s         Find the Target Application 'ke.co.healthfieldpharmacy.app'
+    t =    67.44s         Find the Target Application 'ke.co.healthfieldpharmacy.app'
+    t =    67.83s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    67.84s Waiting 15.0s for Button (First Match) to exist
+    t =    68.90s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    68.90s         Checking existence of `Button (First Match)`
+    t =    69.53s Tap "menu.Cart" Button
+    t =    69.53s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    69.53s     Find the "menu.Cart" Button
+    t =    69.78s     Check for interrupting elements affecting "menu.Cart" Button
+    t =    69.86s     Synthesize event
+    t =    70.29s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    70.30s Waiting 30.0s for Any (First Match) to exist
+    t =    71.36s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    71.36s         Checking existence of `Any (First Match)`
+    t =    71.43s Tap "menu.Home" Button
+    t =    71.43s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    71.43s     Find the "menu.Home" Button
+    t =    71.52s     Check for interrupting elements affecting "menu.Home" Button
+    t =    71.60s     Synthesize event
+    t =    71.97s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    71.98s Waiting 30.0s for Any (First Match) to exist
+    t =    72.99s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    72.99s         Checking existence of `Any (First Match)`
+2026-12-31 13:29:23.789401+0000 HealthfieldUITests-Runner[23801:69409] [connection] nw_socket_handle_socket_event [C6.1.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:29:23.790200+0000 HealthfieldUITests-Runner[23801:69409] [connection] nw_endpoint_flow_failed_with_error [C6.1.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:29:23.791287+0000 HealthfieldUITests-Runner[23801:69409] [connection] nw_endpoint_flow_failed_with_error [C6.1.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+    t =    73.50s Tap "menu.Cart" Button
+    t =    73.50s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    73.51s     Find the "menu.Cart" Button
+    t =    73.96s     Check for interrupting elements affecting "menu.Cart" Button
+    t =    74.18s     Synthesize event
+    t =    74.94s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    74.96s Waiting 40.0s for "Try again" Button to exist
+    t =    76.03s     Checking `Expect predicate `existsNoRetry == 1` for object "Try again" Button`
+    t =    76.03s         Checking existence of `"Try again" Button`
+    t =    77.26s Tap "Try again" Button
+    t =    77.26s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    77.27s     Find the "Try again" Button
+    t =    77.47s     Check for interrupting elements affecting "Try again" Button
+    t =    77.58s     Synthesize event
+    t =    77.91s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    78.83s Waiting 20.0s for "Try again" Button to exist
+    t =    79.87s     Checking `Expect predicate `existsNoRetry == 1` for object "Try again" Button`
+    t =    79.87s         Checking existence of `"Try again" Button`
+    t =    80.22s Tap "Try again" Button
+    t =    80.22s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    80.24s     Find the "Try again" Button
+    t =    80.57s     Check for interrupting elements affecting "Try again" Button
+    t =    80.76s     Synthesize event
+    t =    81.32s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    82.04s Waiting 30.0s for Any (First Match) to exist
+    t =    83.11s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    83.11s         Checking existence of `Any (First Match)`
+    t =    83.23s Checking existence of `"Try again" Button`
+    t =    83.32s Terminate ke.co.healthfieldpharmacy.app:28887
+    t =    84.37s Open ke.co.healthfieldpharmacy.app
+    t =    84.37s     Launch ke.co.healthfieldpharmacy.app
+2026-12-31 13:29:35.222 xcodebuild[21769:63858] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-31 13:29:35.222 xcodebuild[21769:63858] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =    86.38s         Setting up automation session
+    t =    89.51s         Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    91.41s Waiting 30.0s for "Can't connect right now" StaticText to exist
+    t =    92.46s     Checking `Expect predicate `existsNoRetry == 1` for object "Can't connect right now" StaticText`
+    t =    92.46s         Checking existence of `"Can't connect right now" StaticText`
+    t =    92.88s         Capturing element debug description
+    t =    93.42s     Checking `Expect predicate `existsNoRetry == 1` for object "Can't connect right now" StaticText`
+    t =    93.42s         Checking existence of `"Can't connect right now" StaticText`
+2026-12-31 13:29:43.957825+0000 HealthfieldUITests-Runner[23801:85488] [connection] nw_socket_handle_socket_event [C7.1.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:29:43.958153+0000 HealthfieldUITests-Runner[23801:85488] [connection] nw_endpoint_flow_failed_with_error [C7.1.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:29:43.958289+0000 HealthfieldUITests-Runner[23801:85488] [connection] nw_endpoint_flow_failed_with_error [C7.1.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+    t =    93.63s Tap "Try again" Button
+    t =    93.63s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    93.85s     Find the "Try again" Button
+    t =    93.88s     Check for interrupting elements affecting "Try again" Button
+    t =    93.96s     Synthesize event
+    t =    94.27s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    96.17s Waiting 30.0s for Any (First Match) to exist
+    t =    97.28s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    97.28s         Checking existence of `Any (First Match)`
+    t =    99.07s Tear Down
+2026-12-31 13:29:49.425341+0000 HealthfieldUITests-Runner[23801:77594] [connection] nw_socket_handle_socket_event [C8.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:29:49.428925+0000 HealthfieldUITests-Runner[23801:77594] [connection] nw_endpoint_flow_failed_with_error [C8.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:29:49.431109+0000 HealthfieldUITests-Runner[23801:77594] [connection] nw_endpoint_flow_failed_with_error [C8.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+Test Case '-[HealthfieldUITests.ShopTests test08NoConnection]' passed (101.557 seconds).
+Test Case '-[HealthfieldUITests.ShopTests test11SignOutThenTerms]' started (Iteration 1 of 2).
+    t =     0.00s Start Test at 2026-12-31 13:29:51.903
+    t =     0.11s Set Up
+    t =     0.13s Open ke.co.healthfieldpharmacy.app
+    t =     0.13s     Launch ke.co.healthfieldpharmacy.app
+    t =     0.13s         Terminate ke.co.healthfieldpharmacy.app:30250
+2026-12-31 13:29:54.114 xcodebuild[21769:63858] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-31 13:29:54.114 xcodebuild[21769:63858] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.63s         Setting up automation session
+    t =     5.48s         Wait for ke.co.healthfieldpharmacy.app to idle
+    t =     8.36s Waiting 30.0s for "menu.Home" Button to exist
+    t =     9.39s     Checking `Expect predicate `existsNoRetry == 1` for object "menu.Home" Button`
+    t =     9.40s         Checking existence of `"menu.Home" Button`
+    t =    10.63s Ignoring failure to get hierarchy for remote element in process 30911 (Error getting main window kAXErrorServerNotFound)
+    t =    10.68s Waiting 90.0s for "splash" Other to not exist
+    t =    11.75s     Checking `Expect predicate `existsNoRetry == 0` for object "splash" Other`
+    t =    11.75s         Checking existence of `"splash" Other`
+    t =    13.22s Tap "menu.Account" Button
+    t =    13.22s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    13.22s     Find the "menu.Account" Button
+    t =    13.65s     Check for interrupting elements affecting "menu.Account" Button
+    t =    13.85s     Synthesize event
+    t =    14.25s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    14.25s Checking existence of `SecureTextField (First Match)`
+    t =    14.53s Waiting 1.0s for Any (First Match) to exist
+    t =    15.54s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    15.54s         Checking existence of `Any (First Match)`
+    t =    15.85s         Capturing element debug description
+    t =    15.85s     Checking existence of `Any (First Match)`
+    t =    16.31s Collecting debug information to assist test failure triage
+    t =    16.31s     Requesting snapshot of accessibility hierarchy for app with pid 30734
+    t =    17.33s Checking existence of `SecureTextField (First Match)`
+    t =    17.53s Waiting 1.0s for Any (First Match) to exist
+    t =    18.53s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    18.53s         Checking existence of `Any (First Match)`
+    t =    18.73s     Checking existence of `Any (First Match)`
+    t =    19.01s Tap "Sign out" Button
+    t =    19.01s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    19.01s     Find the "Sign out" Button
+    t =    19.23s     Check for interrupting elements affecting "Sign out" Button
+    t =    19.36s     Synthesize event
+    t =    19.74s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    20.00s Waiting 30.0s for Any (First Match) to exist
+    t =    21.03s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    21.03s         Checking existence of `Any (First Match)`
+2026-12-31 13:30:13.981788+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_socket_handle_socket_event [C9.1.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:30:13.997847+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_endpoint_flow_failed_with_error [C9.1.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:30:14.029473+0000 HealthfieldUITests-Runner[23801:69403] [connection] nw_endpoint_flow_failed_with_error [C9.1.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+    t =    22.59s Tap "menu.Account" Button
+    t =    22.59s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    22.60s     Find the "menu.Account" Button
+    t =    22.98s     Check for interrupting elements affecting "menu.Account" Button
+    t =    23.15s     Synthesize event
+    t =    23.75s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    23.78s Waiting 30.0s for SecureTextField (First Match) to exist
+    t =    24.84s     Checking `Expect predicate `existsNoRetry == 1` for object SecureTextField (First Match)`
+    t =    24.85s         Checking existence of `SecureTextField (First Match)`
+    t =    25.84s Tap Link (First Match)
+    t =    25.84s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    25.85s     Find the Link (First Match)
+    t =    25.94s     Check for interrupting elements affecting "New here? Sign up" Link
+    t =    26.01s     Synthesize event
+    t =    26.38s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    26.42s Waiting 30.0s for TextField (First Match) to exist
+    t =    27.47s     Checking `Expect predicate `existsNoRetry == 1` for object TextField (First Match)`
+    t =    27.48s         Checking existence of `TextField (First Match)`
+    t =    27.62s Tap TextField (First Match)
+    t =    27.62s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    27.63s     Find the TextField (First Match)
+    t =    27.80s     Check for interrupting elements affecting "First name" TextField
+    t =    27.89s     Synthesize event
+    t =    28.29s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    30.16s Type 'Wanjiku' into "First name" TextField
+    t =    30.16s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    31.00s     Find the "First name" TextField
+    t =    31.39s     Check for interrupting elements affecting "First name" TextField
+    t =    31.84s     Synthesize event
+    t =    32.24s     Wait for ke.co.healthfieldpharmacy.app to idle
+2026-12-31 13:30:25.189616+0000 HealthfieldUITests-Runner[23801:77594] [connection] nw_socket_handle_socket_event [C10.1.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:30:25.190402+0000 HealthfieldUITests-Runner[23801:77594] [connection] nw_endpoint_flow_failed_with_error [C10.1.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:30:25.190611+0000 HealthfieldUITests-Runner[23801:77594] [connection] nw_endpoint_flow_failed_with_error [C10.1.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+    t =    33.38s Find the "First name" TextField
+    t =    33.77s Find the Target Application 'ke.co.healthfieldpharmacy.app'
+    t =    33.89s Checking existence of `"Done" Button`
+    t =    34.07s Tap "Done" Button
+    t =    34.07s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    34.07s     Find the "Done" Button
+    t =    34.23s     Check for interrupting elements affecting "Done" Button
+    t =    34.33s     Synthesize event
+    t =    34.74s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    35.17s Waiting 10.0s for Keyboard (First Match) to not exist
+    t =    36.18s     Checking `Expect predicate `existsNoRetry == 0` for object Keyboard (First Match)`
+    t =    36.18s         Checking existence of `Keyboard (First Match)`
+    t =    36.25s Tap Link (First Match)
+    t =    36.25s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    36.25s     Find the Link (First Match)
+    t =    36.31s     Check for interrupting elements affecting "Terms and Conditions" Link
+    t =    36.40s     Synthesize event
+    t =    36.77s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    37.36s Waiting 30.0s for "Done" Button to exist
+    t =    38.39s     Checking `Expect predicate `existsNoRetry == 1` for object "Done" Button`
+    t =    38.39s         Checking existence of `"Done" Button`
+    t =    38.65s Waiting 30.0s for StaticText (First Match) to exist
+    t =    39.74s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    39.76s         Checking existence of `StaticText (First Match)`
+    t =    41.06s Waiting 30.0s for ActivityIndicator (First Match) to not exist
+    t =    42.11s     Checking `Expect predicate `existsNoRetry == 0` for object ActivityIndicator (First Match)`
+    t =    42.11s         Checking existence of `ActivityIndicator (First Match)`
+2026-12-31 13:30:35.097421+0000 HealthfieldUITests-Runner[23801:77594] [connection] nw_socket_handle_socket_event [C11.1.1.1:3] Socket SO_ERROR [61: Connection refused]
+2026-12-31 13:30:35.097748+0000 HealthfieldUITests-Runner[23801:77594] [connection] nw_endpoint_flow_failed_with_error [C11.1.1.1 ::1.3443 in_progress socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+2026-12-31 13:30:35.097875+0000 HealthfieldUITests-Runner[23801:77594] [connection] nw_endpoint_flow_failed_with_error [C11.1.1.1 ::1.3443 failed socket-flow (satisfied (Path is satisfied), interface: lo0)] already failing, returning
+    t =    43.22s Tap "Done" Button
+    t =    43.22s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    43.23s     Find the "Done" Button
+    t =    43.35s     Check for interrupting elements affecting "Done" Button
+    t =    43.47s     Synthesize event
+    t =    43.80s     Wait for ke.co.healthfieldpharmacy.app to idle
+    t =    44.68s Find the TextField (First Match)
+    t =    44.74s Tear Down
+Test Case '-[HealthfieldUITests.ShopTests test11SignOutThenTerms]' passed (45.341 seconds).
+Test Suite 'ShopTests' passed at 2026-12-31 13:30:37.243.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 328.369 (328.379) seconds
+Test Suite 'HealthfieldUITests.xctest' passed at 2026-12-31 13:30:37.245.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 328.369 (328.383) seconds
+Test Suite 'Selected tests' passed at 2026-12-31 13:30:37.246.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 328.369 (328.436) seconds
+2026-12-31 13:30:39.364 xcodebuild[21769:63858] [MT] IDETestOperationsObserverDebug: 384.258 elapsed -- Testing started completed.
+2026-12-31 13:30:39.364 xcodebuild[21769:63858] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-31 13:30:39.364 xcodebuild[21769:63858] [MT] IDETestOperationsObserverDebug: 384.258 sec, +384.258 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/healthfield/healthfield/ios-app/build/derived/Logs/Test/Test-Healthfield-2026.12.31_13-24-09-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

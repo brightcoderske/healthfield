@@ -1,0 +1,100 @@
+[32m==>[0m [1mDownloading bottle manifests[0m
+✔︎ Bottle Manifest mysql@8.4 (8.4.13.1_1)
+[32m==>[0m [1mFetching downloads for: [32mmysql@8.4[39m[0m
+✔︎ Bottle Manifest abseil (20260817.0)
+✔︎ Bottle Manifest protobuf (37.0)
+✔︎ Bottle Manifest zlib-ng-compat (2.3.3_1)
+✔︎ Bottle zlib-ng-compat (2.3.3_1)
+✔︎ Bottle abseil (20260817.0)
+✔︎ Bottle protobuf (37.0)
+✔︎ Bottle mysql@8.4 (8.4.13.1_1)
+2026-12-31T13:17:53.004505Z 0 [System] [MY-015017] [Server] MySQL Server Initialization - start.
+2026-12-31T13:17:53.011694Z 0 [System] [MY-013169] [Server] /opt/homebrew/opt/mysql@8.4/bin/mysqld (mysqld 8.4.13) initializing of server in progress as process 6179
+2026-12-31T13:17:53.011704Z 0 [System] [MY-015150] [Server] Server version with update: '8.4.13.1'
+2026-12-31T13:17:53.016993Z 0 [Warning] [MY-010159] [Server] Setting lower_case_table_names=2 because file system for /Users/runner/work/_temp/mysql/ is case insensitive
+2026-12-31T13:17:53.023121Z 1 [System] [MY-013576] [InnoDB] InnoDB initialization has started.
+2026-12-31T13:17:53.175028Z 1 [System] [MY-013577] [InnoDB] InnoDB initialization has ended.
+2026-12-31T13:17:54.002790Z 6 [Warning] [MY-010453] [Server] root@localhost is created with an empty password ! Please consider switching off the --initialize-insecure option.
+2026-12-31T13:17:54.637345Z 0 [System] [MY-013172] [Server] Received SHUTDOWN from user <via user signal>. Shutting down mysqld (Version: 8.4.13).
+2026-12-31T13:17:55.547410Z 0 [System] [MY-015018] [Server] MySQL Server Initialization - end.
+? Verifying lockfile against supply-chain policies (787 entries)...
+Lockfile is up to date, resolution step is skipped
+Progress: resolved 1, reused 0, downloaded 0, added 0
+Packages: +298
+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+Progress: resolved 298, reused 0, downloaded 11, added 0
+Progress: resolved 298, reused 0, downloaded 67, added 4
+Progress: resolved 298, reused 0, downloaded 102, added 4
+Progress: resolved 298, reused 0, downloaded 134, added 8
+Progress: resolved 298, reused 0, downloaded 151, added 8
+Progress: resolved 298, reused 0, downloaded 191, added 10
+Progress: resolved 298, reused 0, downloaded 217, added 12
+Progress: resolved 298, reused 0, downloaded 230, added 12
+Progress: resolved 298, reused 0, downloaded 250, added 14
+Progress: resolved 298, reused 0, downloaded 256, added 16
+Progress: resolved 298, reused 0, downloaded 271, added 16
+[WARN] Request took 10073ms: https://registry.npmjs.org/@next%2Fswc-linux-x64-musl
+[WARN] Request took 10134ms: https://registry.npmjs.org/@next%2Fswc-linux-arm64-gnu
+[WARN] Request took 10327ms: https://registry.npmjs.org/@next%2Fswc-linux-arm64-musl
+[WARN] Request took 10667ms: https://registry.npmjs.org/@next%2Fswc-linux-x64-gnu
+[WARN] Request took 10778ms: https://registry.npmjs.org/@next%2Fswc-win32-x64-msvc
+Progress: resolved 298, reused 0, downloaded 286, added 16
+[WARN] Request took 10981ms: https://registry.npmjs.org/@next%2Fswc-darwin-arm64
+[WARN] Request took 11269ms: https://registry.npmjs.org/@next%2Fenv
+[WARN] Request took 11536ms: https://registry.npmjs.org/@next%2Feslint-plugin-next
+Progress: resolved 298, reused 0, downloaded 293, added 16
+[WARN] Request took 11255ms: https://registry.npmjs.org/@typescript-eslint%2Ftype-utils
+Progress: resolved 298, reused 0, downloaded 294, added 16
+[WARN] Request took 11365ms: https://registry.npmjs.org/@typescript-eslint%2Futils
+[WARN] Request took 11606ms: https://registry.npmjs.org/@typescript-eslint%2Ftypes
+[WARN] Request took 11657ms: https://registry.npmjs.org/@typescript-eslint%2Fvisitor-keys
+[WARN] Request took 11955ms: https://registry.npmjs.org/@typescript-eslint%2Fscope-manager
+[WARN] Request took 12247ms: https://registry.npmjs.org/@typescript-eslint%2Fparser
+Progress: resolved 298, reused 0, downloaded 297, added 48
+[WARN] Request took 12442ms: https://registry.npmjs.org/@typescript-eslint%2Ftypescript-estree
+[WARN] Request took 12945ms: https://registry.npmjs.org/@typescript-eslint%2Feslint-plugin
+Progress: resolved 298, reused 0, downloaded 297, added 73
+✓ Lockfile passes supply-chain policies (787 entries in 19.1s)
+Progress: resolved 298, reused 0, downloaded 298, added 164
+Progress: resolved 298, reused 0, downloaded 298, added 216
+Progress: resolved 298, reused 0, downloaded 298, added 260
+Progress: resolved 298, reused 0, downloaded 298, added 296
+Progress: resolved 298, reused 0, downloaded 298, added 297
+Progress: resolved 298, reused 0, downloaded 298, added 298
+Progress: resolved 298, reused 0, downloaded 298, added 298, done
+.../sharp@0.34.5/node_modules/sharp install$ node install/check.js || npm run build
+.../sharp@0.34.5/node_modules/sharp install: Done
+
+dependencies:
++ @react-pdf/renderer 4.5.1
++ @tiptap/extension-character-count 3.30.1
++ @tiptap/extension-highlight 3.30.1
++ @tiptap/extension-placeholder 3.30.1
++ @tiptap/extension-text-align 3.30.1
++ @tiptap/extension-text-style 3.30.1
++ @tiptap/pm 3.30.1
++ @tiptap/react 3.30.1
++ @tiptap/starter-kit 3.30.1
++ bcryptjs 3.0.3
++ bwip-js 4.11.2
++ drizzle-orm 0.45.2
++ express 5.2.1
++ ioredis 5.8.2
++ jose 6.2.4
++ lucide-react 1.27.0
++ mysql2 3.23.2
++ next 16.2.6
++ nodemailer 9.0.3
++ react 19.2.6
++ react-dom 19.2.6
++ sanitize-html 2.17.0
++ sharp 0.35.3
++ web-push 4.0.0
++ zod 4.4.3
+
+devDependencies: skipped
+
+Done in 39.2s using pnpm v11.9.0
+Certificates in /Users/runner/work/healthfield/healthfield/ios-app/build/certificates
+Seeded healthfieldpharmacy32@gmail.com, categories, and the starter product catalogue.
+healthfield_ios_test is ready.
