@@ -160,12 +160,13 @@ export async function revokeSession(request: Request) {
   const header = request.headers.get("authorization");
   if (!header?.startsWith(`Bearer ${sessionTokenPrefix}`)) return;
   const tokenHash = sessionTokenHash(header.slice(7));
-  // Signing out also stops the notifications on that phone.
-  await getDb().delete(pushDevices).where(eq(pushDevices.sessionHash, tokenHash));
   await getDb().update(authSessions).set({ revokedAt: new Date() }).where(and(
     eq(authSessions.tokenHash, tokenHash),
     isNull(authSessions.revokedAt),
   ));
+  // Signing out also stops the notifications on that phone. After the session has ended, so that a phone being
+  // registered at this very moment is either removed here or notices it itself (push.ts).
+  await getDb().delete(pushDevices).where(eq(pushDevices.sessionHash, tokenHash));
 }
 
 export async function revokeUserSessions(userId: number) {

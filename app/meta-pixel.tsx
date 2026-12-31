@@ -31,6 +31,9 @@ export function MetaPixel({ pixelId }: { pixelId: string }) {
     <>
       <Script id="meta-pixel-base" strategy="afterInteractive">
         {`
+          /* Not in the phone apps: neither the iPhone app nor the Android app, which opens the website without a
+             browser bar. Every call in lib/meta-pixel.ts then does nothing, because there is no fbq. */
+          if(!/HealthfieldApp-iOS\\//.test(navigator.userAgent)&&!matchMedia('(display-mode: standalone)').matches){
           !function(f,b,e,v,n,t,s)
           {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
           n.callMethod.apply(n,arguments):n.queue.push(arguments)};
@@ -41,6 +44,7 @@ export function MetaPixel({ pixelId }: { pixelId: string }) {
           'https://connect.facebook.net/en_US/fbevents.js');
           fbq('init', '${pixelId}');
           fbq('track', 'PageView');
+          }
         `}
       </Script>
       <noscript>
