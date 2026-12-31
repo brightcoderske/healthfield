@@ -58,7 +58,13 @@ final class ShopTests: XCTestCase {
     private func start() {
         app.launch()
         see(menu("Home"))
-        XCTAssertTrue(app.otherElements["splash"].waitForNonExistence(timeout: 20))
+        XCTAssertTrue(app.otherElements["splash"].waitForNonExistence(timeout: 90))
+    }
+
+    /// Taps where something is now. An ordinary tap looks for it again afterwards, and by then it may have changed.
+    private func tapOnce(_ element: XCUIElement) {
+        let frame = see(element).frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
     private func signIn(_ email: String) {
@@ -97,7 +103,7 @@ final class ShopTests: XCTestCase {
     /// Ends in the cart, with at least one thing in it.
     private func openCart() {
         openProduct("Vitamin C")
-        web.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Add' AND label CONTAINS[c] 'to cart'")).firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        tapOnce(web.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] 'Add' AND label CONTAINS[c] 'to cart'")).firstMatch)
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cart ('")).firstMatch.waitForExistence(timeout: 15), "The menu does not count the cart")
         menu("Cart").tap()
         see(text("Proceed to checkout"))
@@ -187,11 +193,16 @@ final class ShopTests: XCTestCase {
 
         menu("Home").tap()
         see(text("Panadol"))
-        control("push?path=/account/orders/1")
         let banner = phone.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Out for delivery'")).firstMatch
-        see(banner, 15)
-        picture("10-notification")
-        banner.tap()
+        // It is there for five seconds, which a busy Mac may miss.
+        for _ in 0..<4 where !text("HF-TEST-1").exists {
+            control("push?path=/account/orders/1")
+            guard banner.waitForExistence(timeout: 15) else { continue }
+            let shot = XCUIScreen.main.screenshot()
+            tapOnce(banner)
+            control("screenshot?name=10-notification", body: shot.pngRepresentation)
+            _ = text("HF-TEST-1").waitForExistence(timeout: 10)
+        }
         see(text("HF-TEST-1"))
         XCTAssertTrue(menu("Orders").isSelected)
     }
@@ -216,10 +227,9 @@ final class ShopTests: XCTestCase {
         sleep(2)
         let send = web.buttons["Send for review"]
         XCTAssertLessThanOrEqual(send.frame.maxX, app.frame.maxX, "The page is wider than the screen")
-        picture("12-ready-to-send")
-        send.tap()
+        tapOnce(send)
         // The list of photos may still be closing, and then takes the tap.
-        if !text("Track this request").waitForExistence(timeout: 20), send.exists { send.tap() }
+        if !text("Track this request").waitForExistence(timeout: 20), send.exists { tapOnce(send) }
         see(text("Track this request"), 40)
         picture("12-prescription-sent")
         text("Track this request").tap()

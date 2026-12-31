@@ -36,7 +36,7 @@ jobs:
           path: website.tar.gz
           retention-days: 1
 
-  # The screens are tested in three simulators at once. Every test makes what it needs, so none waits for another.
+  # The screens are tested in four simulators at once. Every test makes what it needs, so none waits for another.
   simulator:
     needs: website
     name: simulator (${{ matrix.part }})
@@ -47,9 +47,11 @@ jobs:
       matrix:
         include:
           - part: shopping
-            tests: test01Opening test02MenuAndCart test08NoConnection test10Share
+            tests: test01Opening test02MenuAndCart test10Share
           - part: account
-            tests: test03SignInLastsAfterClosing test04OrderAndQuestion test05Notifications test11SignOutThenTerms test12StaffAreSentToTheWebsite
+            tests: test03SignInLastsAfterClosing test04OrderAndQuestion test12StaffAreSentToTheWebsite
+          - part: messages
+            tests: test05Notifications test08NoConnection test11SignOutThenTerms
           - part: phone
             tests: test06Prescription test07FaceID test09CheckoutLocation
     env:

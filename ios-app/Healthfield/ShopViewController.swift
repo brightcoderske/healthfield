@@ -135,11 +135,17 @@ final class ShopViewController: UIViewController {
             if self.firstPageIsReady { self.endSplash() } else { splash.showWaiting() }
             self.splashMayEnd = true
         }
-        // A very slow connection still gets to see the page arrive.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.endSplash() }
+        // On a very slow connection the page is shown while it arrives, but never an empty screen.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in
+            guard let self else { return }
+            self.isSlow = true
+            if self.pageHasBegun { self.endSplash() }
+        }
     }
 
     private var splashMayEnd = false
+    private var isSlow = false
+    private var pageHasBegun = false
 
     private func firstPageReady() {
         firstPageIsReady = true
@@ -379,6 +385,8 @@ extension ShopViewController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation?) {
         failed = nil
         problem.isHidden = true
+        pageHasBegun = true
+        if isSlow { endSplash() }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
