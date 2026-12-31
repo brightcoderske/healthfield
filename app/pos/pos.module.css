@@ -475,3 +475,20 @@
 .getApp svg{width:18px}
 .installSteps{margin-top:20px;display:grid;gap:12px}
 .installSteps ul{margin:8px 0;padding-left:18px;display:grid;gap:6px}
+
+/* ---- Several tills, past sales, reports ---- */
+.otherTills{margin-top:18px;padding-top:14px;border-top:1px solid #e7ecf0}
+.otherTills p{margin:8px 0 0;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px}
+.otherTills small{display:block;color:#5d6b76}
+.otherTills button,.anotherTill,.backButton,.findCustomer,.reportTabs button,.past button{min-height:40px;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid #cfc5d3;border-radius:8px;background:#fff;color:#70227e;font-size:14px;font-weight:700}
+.anotherTill{width:100%;margin-top:14px}
+.anotherTill svg,.backButton svg,.findCustomer svg{width:17px}
+.backButton{margin-bottom:12px}
+.past{flex:0 0 auto;padding:10px 15px;display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;border-bottom:1px solid #ecd9b0;background:#fff7e9}
+.past label{min-width:0;display:grid;gap:3px;font-size:12.5px;font-weight:700;color:#704813}
+.past input:not([type=checkbox]){width:100%;min-height:38px;padding:0 8px;border:1px solid #dcc797;border-radius:7px;background:#fff;font-size:13.5px}
+.past .pastCash{display:flex;align-items:center;gap:7px}
+.pastCash input{width:18px;height:18px;flex:0 0 auto;accent-color:#70227e}
+.reportTabs{padding:14px 18px 0;display:flex;flex-wrap:wrap;gap:6px}
+.reportTabs button[aria-pressed=true]{border-color:#70227e;background:#70227e;color:#fff}
+.side{scrollbar-width:thin;scrollbar-color:#ffffff45 transparent}

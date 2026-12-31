@@ -72,6 +72,8 @@ export type ReceiptApiData = {
   payments?: ReceiptPayment[];
   stores?: ReceiptBranch[];
   fulfilments?: Array<{ branchId: number }>;
+  /** Money given back since for returned goods. */
+  returned?: number;
   receipt?: { settings: ReceiptBusiness | null; servedBy: string | null };
 };
 
@@ -137,5 +139,6 @@ export function prepareThermalReceipt(data: ReceiptApiData): Omit<ThermalReceipt
     servedBy,
     receiptNumber: healthfieldReceiptNumber(data.order.id, branch?.code),
     vatLabel: vatRateLabel(data.order.vatRate ?? business.vatRate),
+    ...(data.returned ? { notice: `KES ${data.returned.toLocaleString("en-KE")} was given back for returned goods.` } : {}),
   };
 }

@@ -1,9 +1,9 @@
 "use client";
 
 import {
-  Banknote, BarChart3, Camera, CheckCircle2, ChevronLeft, ClipboardList, CloudUpload, Download, HandCoins, LayoutGrid, List, LoaderCircle, LogOut, type LucideIcon,
+  Activity, Banknote, BarChart3, CalendarClock, Camera, CheckCircle2, ChevronLeft, ClipboardList, CloudUpload, Download, HandCoins, LayoutGrid, List, LoaderCircle, LogOut, type LucideIcon,
   Maximize2, Minimize2, Minus, PackagePlus, PanelLeftClose, PanelLeftOpen, Pause, Plus, Printer, RotateCcw, Search, ShoppingCart, Smartphone, Store,
-  Trash2, Truck, UserRound, WalletCards, X,
+  Repeat, Trash2, Truck, Undo2, UserRound, UserSearch, WalletCards, X,
 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -16,9 +16,8 @@ import { parseVatRate, vatOnNet, vatRateLabel } from "@/lib/vat";
 import { useOwnWindow } from "./installed";
 import { OfflineReceipt } from "./offline-receipt";
 import { CameraScanner, DeliverySheet, digitsOnly, money, PosPanel, type Panel, type PosDelivery } from "./pos-panels";
-import { CONTINUE_KEY, keepSale, loadUpdate, onTillCaughtUp, readWorkspace, sendJson, signOutOfTill, startTill, TILL_USED_KEY, tillNow } from "./till-connection";
+import { chooseTill, chosenTill, CONTINUE_KEY, keepSale, keepWorkspace, loadUpdate, onTillCaughtUp, readWorkspace, sendJson, signOutOfTill, startTill, TILL_USED_KEY, tillNow } from "./till-connection";
 import { needsAttention, TillSales, TillStrip } from "./till-status";
-import { saveSnapshot } from "./till-store";
 import type { PosProduct, PosWorkspaceData } from "./types";
 import { useTill } from "./use-till";
 import styles from "./pos.module.css";
@@ -31,17 +30,25 @@ type Sale = {
   candidate?: TillCandidate | null; candidates?: TillCandidate[]; receiptNumber?: string | null; change?: number | null;
   /** Made without internet: the sale as it is kept on this computer. */
   kept?: OfflineSale;
+  /** Of an earlier day, typed in now. */
+  past?: boolean;
 };
 
-const NAV: Array<{ id: Exclude<Panel, null>; label: string; Icon: LucideIcon }> = [
+type Can = NonNullable<PosWorkspaceData["can"]>;
+const NAV: Array<{ id: Exclude<Panel, null>; label: string; Icon: LucideIcon; needs?: keyof Can }> = [
   { id: "held", label: "Held sales", Icon: Pause },
   { id: "stock", label: "Receive stock", Icon: PackagePlus },
   { id: "expense", label: "Expenses", Icon: HandCoins },
-  { id: "reports", label: "Reports", Icon: BarChart3 },
+  { id: "live", label: "Today, live", Icon: Activity, needs: "live" },
+  { id: "reports", label: "Reports", Icon: BarChart3, needs: "reports" },
+  { id: "returns", label: "Returns", Icon: Undo2, needs: "returns" },
+  { id: "history", label: "Customers", Icon: UserSearch, needs: "history" },
   { id: "close", label: "Close session", Icon: WalletCards },
 ];
 /** How many products are drawn at a time; "Show more" adds another batch. */
 const TILE_BATCH = 60;
+/** A past sale may be of goods the system no longer counts: they left the shop before the count did. */
+const PAST_LIMIT = 999;
 const LIST_KEY = "healthfield:pos:list";
 const PRINT_KEY = "healthfield:pos:auto-print";
 
@@ -103,16 +110,32 @@ export function PosWorkspace({ data: given, backHref, version = "", standalone =
   const [clock, setClock] = useState(() => new Date());
   const [existingSessionAction, setExistingSessionAction] = useState<"ASK" | "CONTINUE" | "CLOSE">("ASK");
   const [salesOpen, setSalesOpen] = useState(false);
+  const [openingAnother, setOpeningAnother] = useState(false);
   const selling = useRef(false);
   const shownSession = useRef<number | undefined>(undefined);
+  /** The till the cashier chose themselves. */
+  const accepted = useRef(0);
   useEffect(() => { shownSession.current = session?.id; }, [session?.id]);
   useEffect(() => { const timer = window.setInterval(() => setClock(new Date()), 30_000); return () => window.clearInterval(timer); }, []);
 
   const refresh = useCallback(async () => {
     const next = (await readWorkspace()).data;
     // A session closed elsewhere must not wipe the sale on the screen; it shows once that sale is done.
-    if (next && !(selling.current && next.activeSession?.id !== shownSession.current)) setCurrent((now) => ({ ...now, data: next }));
+    if (!next || (selling.current && next.activeSession?.id !== shownSession.current)) return next;
+    // Another till than the one on the screen, for example because that one was closed: never sell at it unasked.
+    if (shownSession.current && next.activeSession && next.activeSession.id !== shownSession.current && next.activeSession.id !== accepted.current) setExistingSessionAction("ASK");
+    setCurrent((now) => ({ ...now, data: next }));
+    return next;
   }, []);
+  /** Goes to one of this person's open tills. */
+  const useTillSession = useCallback(async (id: number) => {
+    accepted.current = id;
+    chooseTill(id);
+    const next = await refresh();
+    if (next?.activeSession?.id !== id) return "This till could not be opened here. Check the internet and try again.";
+    setOpeningAnother(false); setExistingSessionAction("CONTINUE");
+    return "";
+  }, [refresh]);
   useEffect(() => {
     try { localStorage.setItem(TILL_USED_KEY, "true"); } catch { /* only the back office's reminder is lost */ }
     const stop = startTill({ id: cashierId, role }, version);
@@ -120,7 +143,12 @@ export function PosWorkspace({ data: given, backHref, version = "", standalone =
     return () => { forget(); stop(); };
   }, [cashierId, role, version, refresh]);
   // Opened from the back office: keep these figures for the next start without internet.
-  useEffect(() => { if (!standalone) void saveSnapshot(given).catch(() => undefined); }, [standalone, given]);
+  useEffect(() => {
+    if (standalone) return;
+    void keepWorkspace(given);
+    // The back office's page does not know which of several open tills this computer is.
+    if (chosenTill() !== given.activeSession?.id && given.openSessions?.some((entry) => entry.id === chosenTill())) void refresh();
+  }, [standalone, given, refresh]);
   useEffect(() => {
     if (!session || sessionStorage.getItem(CONTINUE_KEY) !== String(session.id)) return;
     sessionStorage.removeItem(CONTINUE_KEY);
@@ -133,15 +161,17 @@ export function PosWorkspace({ data: given, backHref, version = "", standalone =
 
   const strip = (fixed: boolean) => <TillStrip fixed={fixed} onOpen={() => setSalesOpen(true)}/>;
   return <>
-    {!session ? <OpenSession data={data} backHref={backHref} strip={strip(true)} onOpened={() => { setExistingSessionAction("CONTINUE"); void refresh(); }}/>
-      : asking ? <ExistingSessionPrompt data={data} backHref={backHref} strip={strip(true)} onContinue={() => setExistingSessionAction("CONTINUE")} onClose={() => setExistingSessionAction("CLOSE")}/>
-      : <ActivePos key={session.id} data={data} backHref={backHref} clock={clock} standalone={standalone} strip={strip(false)} openSales={() => setSalesOpen(true)} refresh={refresh} onSelling={onSelling} initialPanel={existingSessionAction === "CLOSE" ? "close" : null}/>}
+    {!session || openingAnother ? <OpenSession data={data} backHref={backHref} strip={strip(true)} onOpened={useTillSession} back={session ? () => setOpeningAnother(false) : undefined}/>
+      : asking ? <ExistingSessionPrompt data={data} backHref={backHref} strip={strip(true)} onContinue={() => { accepted.current = session.id; chooseTill(session.id); setExistingSessionAction("CONTINUE"); }} onClose={() => { accepted.current = session.id; chooseTill(session.id); setExistingSessionAction("CLOSE"); }} onUse={useTillSession} onOpenAnother={() => setOpeningAnother(true)}/>
+      : <ActivePos key={session.id} data={data} backHref={backHref} clock={clock} standalone={standalone} strip={strip(false)} openSales={() => setSalesOpen(true)} refresh={refresh} onSelling={onSelling} switchTill={() => setExistingSessionAction("ASK")} initialPanel={existingSessionAction === "CLOSE" ? "close" : null}/>}
     {salesOpen ? <TillSales cashier={data.cashier} backHref={backHref} close={() => setSalesOpen(false)}/> : null}
   </>;
 }
 
-function ExistingSessionPrompt({ data, backHref, strip, onContinue, onClose }: { data: PosWorkspaceData; backHref: string; strip: ReactNode; onContinue: () => void; onClose: () => void }) {
+function ExistingSessionPrompt({ data, backHref, strip, onContinue, onClose, onUse, onOpenAnother }: { data: PosWorkspaceData; backHref: string; strip: ReactNode; onContinue: () => void; onClose: () => void; onUse: (id: number) => Promise<string>; onOpenAnother: () => void }) {
   const session = data.activeSession!;
+  const others = (data.openSessions ?? []).filter((entry) => entry.id !== session.id);
+  const [message, setMessage] = useState("");
   return <main className={styles.openPage}>{strip}<section className={styles.openCard}>
     <Leave href={backHref} className={styles.back}><ChevronLeft/> Back to workspace</Leave>
     <div className={styles.openIcon}><ClipboardList/></div>
@@ -154,34 +184,38 @@ function ExistingSessionPrompt({ data, backHref, strip, onContinue, onClose }: {
       <p><span>Opening cash</span><b>{money(session.openingCash)}</b></p><p><span>Sales so far</span><b>{money(data.totals?.sales || 0)}</b></p>
     </div>
     <div className={styles.sessionDecision}><button onClick={onContinue}><CheckCircle2/> Continue session</button><button onClick={onClose}><WalletCards/> Review and close</button></div>
+    {others.length ? <div className={styles.otherTills}><strong>Your other open tills</strong>{others.map((entry) => <p key={entry.id}><span><b>{entry.tillName}</b> · {entry.branchName}<small>Opened {nairobiDateTime(entry.openedAt)}</small></span><button type="button" onClick={() => void onUse(entry.id).then(setMessage)}>Use this till</button></p>)}</div> : null}
+    {data.can?.multiTill ? <button type="button" className={styles.anotherTill} onClick={onOpenAnother}><Plus/> Open another till</button> : null}
+    {message ? <p className={styles.error} role="alert">{message}</p> : null}
     <DownloadPos className={styles.getApp}/>
   </section></main>;
 }
 
-function OpenSession({ data, backHref, strip, onOpened }: { data: PosWorkspaceData; backHref: string; strip: ReactNode; onOpened: () => void }) {
+function OpenSession({ data, backHref, strip, onOpened, back }: { data: PosWorkspaceData; backHref: string; strip: ReactNode; onOpened: (id: number) => Promise<string>; back?: () => void }) {
   const [branchId, setBranchId] = useState(data.branches[0]?.id || 0);
   const tills = data.tills.filter((till) => till.branchId === branchId);
-  const [tillId, setTillId] = useState(tills[0]?.id || 0);
+  const [chosen, setTillId] = useState(0);
+  // Until one is chosen: the first till of the branch that this person does not have open already.
+  const tillId = (tills.find((till) => till.id === chosen) ?? tills.find((till) => !data.openSessions?.some((entry) => entry.tillId === till.id)) ?? tills[0])?.id || 0;
   const [openingFloat, setOpeningFloat] = useState("");
   const [openingCash, setOpeningCash] = useState("");
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
-  useEffect(() => { setTillId(data.tills.find((till) => till.branchId === branchId)?.id || 0); }, [branchId, data.tills]);
   async function open(event: FormEvent) {
     event.preventDefault(); setSaving(true); setMessage("");
     const response = await fetch("/api/pos/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ branchId, tillId, openingFloat, openingCash }) }).catch(() => null);
     const body = await response?.json().catch(() => ({}));
     if (!response?.ok) setMessage(body?.error || "The POS session could not be opened. Opening one needs internet.");
-    else onOpened();
+    else setMessage(await onOpened(Number(body.id)));
     setSaving(false);
   }
   return <main className={styles.openPage}>{strip}
     <section className={styles.openCard}>
-      <Leave href={backHref} className={styles.back}><ChevronLeft/> Back to workspace</Leave>
+      {back ? <button type="button" className={styles.backButton} onClick={back}><ChevronLeft/> Back to my open tills</button> : <Leave href={backHref} className={styles.back}><ChevronLeft/> Back to workspace</Leave>}
       <div className={styles.openIcon}><WalletCards/></div>
       <span className={styles.eyebrow}>Healthfield point of sale</span>
-      <h1>Open your cashier session</h1>
-      <p>Every sale, payment, stock receipt and expense will be attached to you until you close this session.</p>
+      <h1>{back ? "Open another till" : "Open your cashier session"}</h1>
+      <p>{back ? "The tills you already have open stay open. Each one keeps its own sales and cash, and is closed on its own. " : ""}Every sale, payment, stock receipt and expense will be attached to you until you close this session.</p>
       <form onSubmit={open}>
         <label>Branch<select value={branchId} onChange={(event) => setBranchId(Number(event.target.value))}>{data.branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
         <label>Till<select value={tillId} onChange={(event) => setTillId(Number(event.target.value))} required>{tills.map((till) => <option key={till.id} value={till.id}>{till.name}</option>)}</select></label>
@@ -196,7 +230,7 @@ function OpenSession({ data, backHref, strip, onOpened }: { data: PosWorkspaceDa
   </main>;
 }
 
-function ActivePos({ data, backHref, clock, standalone, strip, openSales, refresh, onSelling, initialPanel = null }: { data: PosWorkspaceData; backHref: string; clock: Date; standalone: boolean; strip: ReactNode; openSales: () => void; refresh: () => Promise<void>; onSelling: (busy: boolean) => void; initialPanel?: Panel }) {
+function ActivePos({ data, backHref, clock, standalone, strip, openSales, refresh, onSelling, switchTill, initialPanel = null }: { data: PosWorkspaceData; backHref: string; clock: Date; standalone: boolean; strip: ReactNode; openSales: () => void; refresh: () => Promise<unknown>; onSelling: (busy: boolean) => void; switchTill: () => void; initialPanel?: Panel }) {
   const session = data.activeSession!;
   const till = useTill();
   // Without a sign-in the server takes nothing either, so the till works as it does without internet.
@@ -213,10 +247,16 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  // Sales made earlier, for example by hand during a power cut, typed in with the day they were made.
+  const [past, setPast] = useState<{ when: string; reason: string; cashInDrawer: boolean } | null>(null);
+  const pastMode = Boolean(past);
+  // The money is already paid, so it is typed in, as it is without internet.
+  const typed = offline || pastMode;
+  const [historyStart, setHistoryStart] = useState("");
   const methods = useMemo(() => {
     const { cashEnabled, mpesaEnabled, manualEnabled } = data.payment;
     const mpesa = mpesaEnabled || manualEnabled;
-    const all: Array<{ id: Mode; label: string; Icon: LucideIcon; on: boolean }> = offline ? [
+    const all: Array<{ id: Mode; label: string; Icon: LucideIcon; on: boolean }> = typed ? [
       { id: "CASH", label: "Cash", Icon: Banknote, on: cashEnabled },
       { id: "MANUAL_MPESA", label: "M-PESA code", Icon: Store, on: mpesa },
       { id: "SPLIT", label: "Split", Icon: HandCoins, on: cashEnabled && mpesa },
@@ -227,14 +267,14 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
       { id: "SPLIT", label: "Split", Icon: HandCoins, on: cashEnabled && mpesa },
     ];
     return all.filter((method) => method.on);
-  }, [data.payment, offline]);
+  }, [data.payment, typed]);
   const [chosenMode, setMode] = useState<Mode>("CASH");
   // The choices change with the connection; one that is gone falls back to the first that is left.
   const mode = methods.some(({ id }) => id === chosenMode) ? chosenMode : methods[0]?.id ?? "CASH";
   const [splitCash, setSplitCash] = useState("");
   const [splitOther, setSplitOther] = useState("");
   const [chosenSplit, setSplitMethod] = useState<"MPESA_EXPRESS" | "MANUAL_MPESA">(data.payment.mpesaEnabled ? "MPESA_EXPRESS" : "MANUAL_MPESA");
-  const splitMethod = offline ? "MANUAL_MPESA" : chosenSplit;
+  const splitMethod = typed ? "MANUAL_MPESA" : chosenSplit;
   const [cashReceived, setCashReceived] = useState("");
   const [typedCode, setTypedCode] = useState("");
   const [prescriptionSeen, setPrescriptionSeen] = useState(false);
@@ -301,8 +341,8 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
     const typed = Number(prices[product.id]);
     // A price typed for this sale counts only for someone allowed to change prices, and only when it is a real price.
     const unit = canEditPrices && prices[product.id] && typed > 0 ? Math.round(typed * 100) / 100 : shelf;
-    return { ...product, quantity: cart[product.id], available: availability.get(product.id) || 0, shelf, unit };
-  }), [data.products, cart, availability, prices, canEditPrices]);
+    return { ...product, quantity: cart[product.id], available: pastMode ? PAST_LIMIT : availability.get(product.id) || 0, shelf, unit };
+  }), [data.products, cart, availability, prices, canEditPrices, pastMode]);
   const subtotal = rows.reduce((sum, row) => sum + row.unit * row.quantity, 0);
   const net = saleTotal(subtotal, Number(discount) || 0);
   const vatRate = parseVatRate(data.vat?.rate);
@@ -327,8 +367,8 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
   const cashLeg = mode === "CASH" || mode === "SPLIT";
   const mpesaLeg = mode === "MPESA_EXPRESS" || (mode === "SPLIT" && splitMethod === "MPESA_EXPRESS");
   const tillLeg = mode === "MANUAL_MPESA" || (mode === "SPLIT" && splitMethod === "MANUAL_MPESA");
-  const codeLeg = offline && tillLeg;
-  const askPrescription = offline && rows.some((row) => row.prescriptionRequired);
+  const codeLeg = typed && tillLeg;
+  const askPrescription = typed && rows.some((row) => row.prescriptionRequired);
   const cashPortion = mode === "SPLIT" ? Math.max(0, Number(splitCash) || 0) : total;
   const otherSide = (value: string) => value === "" ? "" : (Math.round(Math.max(0, total - (Number(value) || 0)) * 100) / 100).toFixed(2);
   function editSplitCash(value: string) { setSplitCash(value); setSplitOther(otherSide(value)); }
@@ -339,7 +379,7 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
   const unsentHere = till.sales.filter((entry) => entry.status !== "SENT" && entry.sale.sessionId === session.id).length;
   const unsentAll = till.sales.filter((entry) => entry.status !== "SENT").length;
 
-  const selling = rows.length > 0 || Boolean(sale || sheet);
+  const selling = rows.length > 0 || pastMode || Boolean(sale || sheet);
   useEffect(() => { onSelling(selling); return () => onSelling(false); }, [selling, onSelling]);
   // A new version loads by itself, but only while nothing is being sold, typed or printed.
   const idle = !selling && !panel && !cameraOpen && !deliveryOpen && !query && !customerSummary && !email && !printing;
@@ -349,13 +389,14 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
     return () => window.clearTimeout(timer);
   }, [idle, till.updateReady, till.online, session.id]);
 
+  const sellable = (id: number) => pastMode ? PAST_LIMIT : availability.get(id) || 0;
   function setQuantity(id: number, value: number) {
-    const available = availability.get(id) || 0;
+    const available = sellable(id);
     setCart((current) => { const next = { ...current }; if (value > 0) next[id] = Math.min(available, value); else delete next[id]; return next; });
   }
   const dropPrice = (id: number) => setPrices((current) => { const next = { ...current }; delete next[id]; return next; });
   function addProduct(product: PosProduct) {
-    const available = availability.get(product.id) || 0;
+    const available = sellable(product.id);
     const next = (cart[product.id] || 0) + 1;
     if (next > available) setMessage(`Only ${available} of ${product.name} in stock.`);
     else { setQuantity(product.id, next); setLastAdded(product.id); setMessage(""); }
@@ -365,7 +406,7 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
     const code = value.trim().toLowerCase();
     const product = data.products.find((item) => item.barcode?.toLowerCase() === code || item.sku.toLowerCase() === code);
     if (!product) return setMessage(`No product matches barcode ${value}.`);
-    if ((availability.get(product.id) || 0) <= 0) return setMessage(`${product.name} has no available stock in ${session.branchName}.`);
+    if (sellable(product.id) <= 0) return setMessage(`${product.name} has no available stock in ${session.branchName}.`);
     addProduct(product);
   }
   function handleCameraCode(code: string) { setCameraOpen(false); scanValue(code); }
@@ -463,6 +504,44 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
     if (autoPrint) setPrinting(made);
   }
 
+  function startPast() {
+    if (rows.length) return setMessage("Finish or clear the sale on the screen first.");
+    if (offline) return setMessage("Past sales are entered with internet. Try again when the till is online.");
+    setPanel(null); setDelivery(null); setHeldSaleId(undefined); setSaleOpen(true);
+    setPast({ when: "", reason: "", cashInDrawer: false });
+  }
+  function endPast() {
+    if (rows.length && !confirm("Leave past sales? The one on the screen has not been recorded.")) return;
+    setPast(null); resetSale();
+  }
+  /** Records a sale of an earlier day. Asked again with the same ID after a lost answer, it is still recorded once. */
+  async function savePast() {
+    if (!past) return;
+    if (offline) return setMessage("Past sales need internet. Try again when the till is online.");
+    const soldAt = new Date(`${past.when}:00+03:00`);
+    if (Number.isNaN(soldAt.getTime())) return setMessage("Choose the day and time the sale was made.");
+    if (soldAt.getTime() > tillNow()) return setMessage("The sale must have been made before now.");
+    if (past.reason.trim().length < 3) return setMessage("Write why this sale is entered late, for example \"Power cut\".");
+    const code = codeLeg ? mpesaCode(typedCode) : null;
+    if (codeLeg && !code) return setMessage("Enter the 10-character M-PESA code from the customer's message.");
+    const items = rows.map((row) => ({ productId: row.id, name: row.name, packSize: row.packSize, quantity: row.quantity, unitPrice: row.unit, shelfPrice: row.shelf, ...(row.prescriptionRequired ? { prescriptionRequired: true } : {}) }));
+    const rate = showVat && vatRate ? vatRate : 0;
+    const due = offlineTotals({ items, discountAmount: Number(discount) || 0, vatRate: rate }).total;
+    setSending(true); setMessage("");
+    const { status, isJson, body } = await sendJson("/api/pos/backdated-sales", {
+      id: checkoutToken.current, sessionId: session.id, soldAt: soldAt.toISOString(), reason: past.reason.trim(), cashInDrawer: cashLeg && past.cashInDrawer,
+      ...(customerName.trim() ? { customerName: customerName.trim() } : {}), ...(phone.trim() ? { phone: phone.trim() } : {}), ...(email.trim() ? { email: email.trim() } : {}),
+      discountAmount: Number(discount) || 0, vatRate: rate, prescriptionSeen: askPrescription && prescriptionSeen, items, total: due,
+      payments: mode === "SPLIT" ? [{ method: "CASH", amount: Number(splitCash), cashReceived: Number(cashReceived) }, { method: "MANUAL_MPESA", amount: Number(splitOther), code }]
+        : mode === "CASH" ? [{ method: "CASH", amount: due, cashReceived: Number(cashReceived) }] : [{ method: "MANUAL_MPESA", amount: due, code }],
+    }, "POST", 45);
+    setSending(false);
+    if (!isJson) return setMessage("No answer came back. Press the button again when the till is online: the sale is recorded only once.");
+    if (status < 200 || status >= 300) return setMessage(String(body.error || "The past sale could not be recorded."));
+    setSheet(null);
+    setSale({ id: Number(body.id), orderNumber: String(body.orderNumber), total: Number(body.total), checkoutToken: checkoutToken.current, state: "COMPLETE", past: true, change: null, message: [`Recorded on ${nairobiDateTime(soldAt)}, the day it was made.`, ...(Array.isArray(body.notes) ? body.notes.map(String) : [])].join(" ") });
+  }
+
   async function submitPayment(event: FormEvent) {
     event.preventDefault();
     if (sending) return;
@@ -474,6 +553,7 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
     if (mode === "SPLIT" && !splitPaymentBalances(total, [{ amount: cashAmount }, { amount: otherAmount }])) return setMessage(`The two amounts must add up to ${money(total)}.`);
     if (cashLeg && change === null) return setMessage(mode === "SPLIT" ? `The cash handed over is less than the ${money(cashPortion)} cash part of this bill.` : "The cash handed over is less than the amount due.");
     if (askPrescription && !prescriptionSeen) return setMessage("Confirm that you have seen the prescription.");
+    if (past) return savePast();
     if (offline) return saveOffline();
     const payments = mode === "SPLIT" ? [
       { method: "CASH", amount: cashAmount, cashReceived: Number(cashReceived) },
@@ -546,6 +626,7 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
     <label className={styles.full}>Name<input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Walk-in customer" autoComplete="off"/></label>
     {mpesaLeg && sheet === "PAY" ? null : <label>Phone<input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="07XX XXX XXX" autoComplete="off"/></label>}
     <label>Email<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Optional" autoComplete="off"/></label>
+    {data.can?.history && !offline ? <button type="button" className={`${styles.findCustomer} ${styles.full}`} onClick={() => { setHistoryStart(phone.trim() || customerName.trim()); setSheet(null); setMessage(""); setPanel("history"); }}><UserSearch/> Find this customer and what they bought before</button> : null}
   </div>;
   const sheetTitle = sheet === "CUSTOMER" ? "Customer details" : `${methods.find(({ id }) => id === mode)?.label ?? ""} payment`;
 
@@ -564,7 +645,9 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
 
     <nav className={styles.side} aria-label="Point of sale">
       <button type="button" className={panel ? undefined : styles.sideOn} onClick={() => setPanel(null)}><ShoppingCart/><span>Sales</span></button>
-      {NAV.map(({ id, label, Icon }) => <button key={id} type="button" className={panel === id ? styles.sideOn : undefined} onClick={() => setPanel(id)}><Icon/><span>{label}</span>{id === "held" && data.heldSales.length ? <b>{data.heldSales.length}</b> : null}</button>)}
+      {NAV.filter(({ needs }) => !needs || data.can?.[needs]).map(({ id, label, Icon }) => <button key={id} type="button" className={panel === id ? styles.sideOn : undefined} onClick={() => { setHistoryStart(""); setPanel(id); }}><Icon/><span>{label}</span>{id === "held" && data.heldSales.length ? <b>{data.heldSales.length}</b> : null}</button>)}
+      {data.can?.backdate ? <button type="button" className={past ? styles.sideOn : undefined} onClick={past ? endPast : startPast}><CalendarClock/><span>{past ? "End past sales" : "Past sale"}</span></button> : null}
+      {data.can?.multiTill || (data.openSessions?.length ?? 0) > 1 ? <button type="button" onClick={() => selling ? setMessage("Finish or clear the sale on the screen first.") : switchTill()}><Repeat/><span>Switch till</span></button> : null}
       <button type="button" onClick={openSales}><CloudUpload/><span>Offline sales</span>{unsentAll ? <b className={till.sales.some(needsAttention) ? styles.badBadge : undefined}>{unsentAll}</b> : null}</button>
       <button type="button" className={styles.sideFoot} role="switch" aria-checked={autoPrint} onClick={toggleAutoPrint}><Printer/><span>Auto-print</span><i className={autoPrint ? styles.switchOn : styles.switch}/></button>
       <button type="button" className={styles.menuToggle} onClick={toggleFullscreen}>{fullscreen ? <Minimize2/> : <Maximize2/>}<span>{fullscreen ? "Exit full screen" : "Full screen"}</span></button>
@@ -584,7 +667,7 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
         {filtered.slice(0, limit).map((product) => {
           const available = availability.get(product.id) || 0;
           const low = available <= (reorderLevels.get(product.id) || 5);
-          return <button key={product.id} type="button" className={styles.tile} disabled={available <= 0} onClick={() => addProduct(product)}>
+          return <button key={product.id} type="button" className={styles.tile} disabled={sellable(product.id) <= 0} onClick={() => addProduct(product)}>
             <Photo product={product}/>
             <span className={styles.tileName}><strong>{product.name}</strong><small>{[product.packSize, product.brand].filter(Boolean).join(" · ") || product.sku}</small></span>
             <b className={styles.tilePrice}>{money(product.discountPrice ?? product.price)}</b>
@@ -601,10 +684,16 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
     <section className={`${styles.sale} ${saleOpen ? styles.saleOpen : ""}`} aria-label="Current sale">
       <header>
         <button type="button" className={styles.saleBack} onClick={() => setSaleOpen(false)} aria-label="Back to products"><ChevronLeft/></button>
-        <ShoppingCart/><strong>Current sale</strong><span>Items: {cartCount}</span>
+        <ShoppingCart/><strong>{past ? "Past sale" : "Current sale"}</strong><span>Items: {cartCount}</span>
       </header>
+      {past ? <div className={styles.past}>
+        <label>Sold on (Kenya time)<input type="datetime-local" value={past.when} max={new Date(clock.getTime() + 3 * 3_600_000).toISOString().slice(0, 16)} onChange={(event) => setPast({ ...past, when: event.target.value })}/></label>
+        <label>Why it is entered late<input value={past.reason} maxLength={300} onChange={(event) => setPast({ ...past, reason: event.target.value })} placeholder="e.g. Power cut" autoComplete="off"/></label>
+        <label className={styles.pastCash}><input type="checkbox" checked={past.cashInDrawer} onChange={(event) => setPast({ ...past, cashInDrawer: event.target.checked })}/>The cash is in this till&apos;s drawer now</label>
+        <button type="button" onClick={endPast}>End past sales</button>
+      </div> : null}
       <button type="button" className={styles.customerChip} onClick={() => { setMessage(""); setSheet("CUSTOMER"); }}><UserRound/><strong>{customerSummary || "Walk-in customer"}</strong><span>{customerSummary ? "Edit" : "Add details"}</span></button>
-      <button type="button" className={styles.customerChip} disabled={!rows.length} onClick={() => { setMessage(""); setDeliveryOpen(true); }}><Truck/><strong>{delivery ? delivery.address : "Collected at the counter"}</strong><span>{delivery ? money(deliveryFee) : "Add delivery"}</span></button>
+      {past ? null : <button type="button" className={styles.customerChip} disabled={!rows.length} onClick={() => { setMessage(""); setDeliveryOpen(true); }}><Truck/><strong>{delivery ? delivery.address : "Collected at the counter"}</strong><span>{delivery ? money(deliveryFee) : "Add delivery"}</span></button>}
       <div className={styles.cart}>{rows.length ? <div className={styles.cartHead}><span>Item</span><span>Qty</span><span>Price</span><span>Total</span></div> : null}{rows.length ? rows.map((row) => <Fragment key={row.id}>
         <div className={row.id === lastAdded ? `${styles.cartRow} ${styles.cartRowNew}` : styles.cartRow} ref={row.id === lastAdded ? lastRowRef : undefined}>
           <div className={styles.cartItem}><strong title={row.name}>{row.name}</strong>{canEditPrices ? <button type="button" className={styles.priceLink} onClick={() => setEditingPrice((current) => current === row.id ? null : row.id)}>{editingPrice === row.id ? "Done" : "Change price"}</button> : null}{row.unit !== row.shelf ? <em> shelf {amount(row.shelf)}</em> : null}</div>
@@ -643,7 +732,7 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
       </div>
       <div className={styles.saleActions}>
         <button type="button" disabled={!rows.length || sending} onClick={() => { if (confirm("Clear this sale?")) clearCart(); }}><RotateCcw/> Clear</button>
-        <button type="button" disabled={!rows.length || sending} onClick={() => setPanel("held")}><Pause/> Hold</button>
+        <button type="button" disabled={!rows.length || sending || pastMode} onClick={() => setPanel("held")}><Pause/> Hold</button>
         <button type="button" className={styles.payNow} disabled={!canPay} onClick={payNow}><CheckCircle2/> Pay Now</button>
       </div>
     </section>
@@ -659,7 +748,7 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
           {sheet === "CUSTOMER" ? customerFields : <>
             {mode === "SPLIT" ? <div className={styles.splitRows}>
               <label className={styles.splitRow}><span>Cash part</span><input autoFocus type="number" inputMode="decimal" min="0" max={total} step=".01" value={splitCash} onChange={(event) => editSplitCash(event.target.value)} onKeyDown={digitsOnly} placeholder="0.00"/></label>
-              <div className={styles.splitRow}>{offline ? <span>M-PESA part</span> : <select value={splitMethod} onChange={(event) => setSplitMethod(event.target.value as typeof splitMethod)} aria-label="Second payment method">{data.payment.mpesaEnabled ? <option value="MPESA_EXPRESS">M-PESA prompt</option> : null}{data.payment.manualEnabled ? <option value="MANUAL_MPESA">Till number</option> : null}</select>}<input type="number" inputMode="decimal" min="0" max={total} step=".01" value={splitOther} onChange={(event) => editSplitOther(event.target.value)} onKeyDown={digitsOnly} placeholder="0.00" aria-label="Second payment amount"/></div>
+              <div className={styles.splitRow}>{typed ? <span>M-PESA part</span> : <select value={splitMethod} onChange={(event) => setSplitMethod(event.target.value as typeof splitMethod)} aria-label="Second payment method">{data.payment.mpesaEnabled ? <option value="MPESA_EXPRESS">M-PESA prompt</option> : null}{data.payment.manualEnabled ? <option value="MANUAL_MPESA">Till number</option> : null}</select>}<input type="number" inputMode="decimal" min="0" max={total} step=".01" value={splitOther} onChange={(event) => editSplitOther(event.target.value)} onKeyDown={digitsOnly} placeholder="0.00" aria-label="Second payment amount"/></div>
             </div> : null}
             {cashLeg ? <div className={styles.splitRows}>
               <label className={styles.splitRow}><span>Cash received</span><input autoFocus={mode === "CASH"} type="number" inputMode="decimal" min="0" step=".01" value={cashReceived} onChange={(event) => setCashReceived(event.target.value)} onKeyDown={digitsOnly} placeholder="0.00"/></label>
@@ -669,15 +758,15 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
             {mpesaLeg ? <div className={styles.sheetFields}><label className={styles.full}>Customer&apos;s M-PESA number<input autoFocus={mode === "MPESA_EXPRESS"} type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="07XX XXX XXX" autoComplete="off"/><small>The customer gets a prompt on this phone and approves it with their PIN.</small></label></div> : null}
             {codeLeg ? <>
               <div className={styles.sheetFields}><label className={styles.full}>M-PESA code from the customer&apos;s message<input autoFocus={mode === "MANUAL_MPESA"} value={typedCode} onChange={(event) => setTypedCode(event.target.value)} placeholder="e.g. TLV4K7M2QX" autoComplete="off" autoCapitalize="characters"/>{data.payment.tillNumber ? <small>The customer pays Till {data.payment.tillNumber}{data.payment.accountName ? ` (${data.payment.accountName})` : ""}.</small> : null}</label></div>
-              <p className={styles.unverified}><b>Not verified.</b> Without internet this payment cannot be checked with Safaricom. Look at the amount, the name and the time in the customer&apos;s own message before handing over the goods.</p>
+              {past ? <p className={styles.methodNote}>The sale counts once this code is matched with the shop&apos;s M-PESA payments.</p> : <p className={styles.unverified}><b>Not verified.</b> Without internet this payment cannot be checked with Safaricom. Look at the amount, the name and the time in the customer&apos;s own message before handing over the goods.</p>}
             </> : null}
-            {tillLeg && !offline ? <p className={styles.methodNote}>The customer pays Till <b>{data.payment.tillNumber}</b> next, and Healthfield looks for the matching payment.</p> : null}
+            {tillLeg && !typed ? <p className={styles.methodNote}>The customer pays Till <b>{data.payment.tillNumber}</b> next, and Healthfield looks for the matching payment.</p> : null}
             {askPrescription ? <label className={styles.seenPrescription}><input type="checkbox" checked={prescriptionSeen} onChange={(event) => setPrescriptionSeen(event.target.checked)}/><span>I have seen the prescription for {rows.filter((row) => row.prescriptionRequired).map((row) => row.name).join(", ")}.</span></label> : null}
             <details className={styles.moreFields}><summary>Customer details <span>{customerSummary || "optional"}</span></summary>{customerFields}</details>
           </>}
           {message ? <p className={styles.error} role="alert">{message}</p> : null}
         </div>
-        <div className={styles.sheetFoot}><button className={styles.confirmPay} disabled={sending || (sheet === "PAY" && !canPay)}>{sending ? <LoaderCircle className={styles.spin}/> : <CheckCircle2/>}{sending ? "Processing…" : sheet === "CUSTOMER" ? "Done" : offline || mode === "CASH" ? "Complete sale" : mode === "MPESA_EXPRESS" ? "Send prompt" : "Take payment"}</button></div>
+        <div className={styles.sheetFoot}><button className={styles.confirmPay} disabled={sending || (sheet === "PAY" && !canPay)}>{sending ? <LoaderCircle className={styles.spin}/> : <CheckCircle2/>}{sending ? "Processing…" : sheet === "CUSTOMER" ? "Done" : past ? "Record past sale" : offline || mode === "CASH" ? "Complete sale" : mode === "MPESA_EXPRESS" ? "Send prompt" : "Take payment"}</button></div>
       </form>
     </div> : null}
     {deliveryOpen ? <DeliverySheet
@@ -691,8 +780,8 @@ function ActivePos({ data, backHref, clock, standalone, strip, openSales, refres
       onClose={() => setDeliveryOpen(false)}
     /> : null}
     {cameraOpen ? <CameraScanner onClose={() => setCameraOpen(false)} onCode={handleCameraCode}/> : null}
-    {panel ? <PosPanel panel={panel} close={() => setPanel(null)} data={data} session={session} products={data.products} offline={offline} unsent={unsentHere} current={{ cart, discount: Number(discount) || 0, customerName, phone, email }} onHeld={() => { setCart({}); setDiscount(""); setCustomerName(""); setPhone(""); setEmail(""); setPanel(null); void refresh(); }} onResume={(held) => { setCart(Object.fromEntries(held.cart.map((item) => [item.productId, item.quantity]))); setDiscount(String(held.discountAmount || "")); setCustomerName(held.customerName || ""); setPhone(held.phone || ""); setEmail(held.email || ""); setHeldSaleId(held.id); setPanel(null); }} onChanged={() => void refresh()}/> : null}
-    {sale?.state === "COMPLETE" && !sale.kept && (autoPrint || printCount) ? <iframe key={printCount} className={styles.printFrame} title="Receipt printing" src={`${backHref}/receipts/orders/${sale.id}?autoPrint=1`} onLoad={(event) => { if (!event.currentTarget.contentDocument?.querySelector(".thermal-receipt")) setMessage("The receipt could not be opened for printing. Your account may need the \"View receipts\" permission; ask an administrator. The sale itself is recorded."); }}/> : null}
+    {panel ? <PosPanel panel={panel} close={() => setPanel(null)} data={data} session={session} products={data.products} offline={offline} unsent={unsentHere} current={{ cart, discount: Number(discount) || 0, customerName, phone, email }} onHeld={() => { setCart({}); setDiscount(""); setCustomerName(""); setPhone(""); setEmail(""); setPanel(null); void refresh(); }} onResume={(held) => { setCart(Object.fromEntries(held.cart.map((item) => [item.productId, item.quantity]))); setDiscount(String(held.discountAmount || "")); setCustomerName(held.customerName || ""); setPhone(held.phone || ""); setEmail(held.email || ""); setHeldSaleId(held.id); setPanel(null); }} onChanged={() => void refresh()} historyStart={historyStart} onCustomer={(name, number) => { if (name) setCustomerName(name); if (number) setPhone(number); setPanel(null); setMessage(`${name || number} added to the sale.`); }}/> : null}
+    {sale?.state === "COMPLETE" && !sale.kept && ((autoPrint && !sale.past) || printCount) ? <iframe key={printCount} className={styles.printFrame} title="Receipt printing" src={`${backHref}/receipts/orders/${sale.id}?autoPrint=1`} onLoad={(event) => { if (!event.currentTarget.contentDocument?.querySelector(".thermal-receipt")) setMessage("The receipt could not be opened for printing. Your account may need the \"View receipts\" permission; ask an administrator. The sale itself is recorded."); }}/> : null}
     {printing ? <OfflineReceipt sale={printing} data={data} branchId={session.branchId} onPrinted={printed}/> : null}
     {sale ? <SaleStatus sale={sale} error={message} backHref={backHref} offline={offline} till={tillLeg ? data.payment : null} sending={sending} manualProof={manualProof} setManualProof={setManualProof} submitManualProof={submitManualProof} confirmTill={confirmTill} retry={retryPayment} cancel={cancelPayment} print={printReceipt} newSale={resetSale}/> : null}
   </main>;
@@ -708,7 +797,7 @@ function SaleStatus({ sale, error, backHref, offline, till, sending, manualProof
   const waiting = ["WAITING", "REVIEWING", "CANCELLING"].includes(sale.state);
   const done = sale.state === "COMPLETE" || sale.state === "CANCELLED";
   const code = sale.kept?.payments.find((part) => part.code)?.code;
-  const title = sale.kept ? "Sale saved" : { COMPLETE: "Sale complete", CANCELLED: "Sale cancelled", CANCELLING: "Cancelling safely", FAILED: "Payment needs action", VERIFYING: "Confirm the payer", REVIEWING: "Checking the receipt", WAITING: till ? "Looking for the payment" : "Waiting for payment" }[sale.state];
+  const title = sale.past ? "Past sale recorded" : sale.kept ? "Sale saved" : { COMPLETE: "Sale complete", CANCELLED: "Sale cancelled", CANCELLING: "Cancelling safely", FAILED: "Payment needs action", VERIFYING: "Confirm the payer", REVIEWING: "Checking the receipt", WAITING: till ? "Looking for the payment" : "Waiting for payment" }[sale.state];
   return <div className={styles.overlay} role="dialog" aria-modal="true" aria-label={title}><section className={styles.statusCard}>
     {done ? <CheckCircle2 className={styles.successIcon}/> : waiting ? <LoaderCircle className={`${styles.statusIcon} ${styles.spin}`}/> : <WalletCards className={styles.statusIcon}/>}
     <span className={styles.eyebrow}>{sale.orderNumber}</span><h2>{title}</h2><strong className={styles.statusTotal}>{money(sale.total)}</strong>

@@ -41,6 +41,7 @@ import {
   products,
   promotionalBannerOffers,
   promotionalBanners,
+  saleReturns,
   siteSettings,
   staffPermissions,
   users,
@@ -53,6 +54,7 @@ import { getDb } from "./db";
 import { vatBalance } from "./vat";
 import { json, publicImageUrl } from "./http";
 import { posWorkspaceState } from "./pos";
+import { withoutReturned } from "./sale-returns";
 import {
   isBundle,
   loadLiveOffers,
@@ -805,6 +807,15 @@ async function requireTeamBranch(
   return { session: auth.session, branch };
 }
 
+/** The day a sale was made; one typed in later still belongs to it. */
+const saleDay = sql`coalesce(${orders.transactedAt}, ${orders.createdAt})`.mapWith(orders.createdAt);
+
+/** What was given back for a sale, for its receipt. */
+async function returnedTotal(orderId: number) {
+  const [row] = await getDb().select({ total: sql<string>`coalesce(sum(${saleReturns.totalAmount}), 0)` }).from(saleReturns).where(eq(saleReturns.orderId, orderId));
+  return Number(row.total);
+}
+
 async function teamOrder(id: number) {
   const db = getDb();
   const [order] = await db
@@ -857,7 +868,7 @@ async function teamOrder(id: number) {
       .orderBy(desc(paymentTransactions.createdAt)),
   ]);
   const receipt = await orderReceiptContext(payments);
-  return { order, items, fulfilments, stores, stock, payments, receipt };
+  return { order, items, fulfilments, stores, stock, payments, receipt, returned: await returnedTotal(id) };
 }
 
 async function orderListRows() {
@@ -1961,7 +1972,8 @@ export async function handleView(request: Request, path: string) {
         db
           .select({
             orderId: orders.id,
-            createdAt: orders.createdAt,
+            itemId: orderItems.id,
+            createdAt: saleDay,
             status: orders.status,
             total: orders.total,
             branch: branches.name,
@@ -1980,7 +1992,7 @@ export async function handleView(request: Request, path: string) {
           .leftJoin(categories, eq(categories.id, products.categoryId))
           .leftJoin(branches, eq(branches.id, orders.suggestedBranchId))
           .where(
-            and(gte(orders.createdAt, since), ne(orders.status, "CANCELLED")),
+            and(gte(saleDay, since), ne(orders.status, "CANCELLED")),
           ),
         db
           .select({
@@ -2018,7 +2030,7 @@ export async function handleView(request: Request, path: string) {
         customers,
         newChats: Number(newChats),
         recentOrders,
-        analytics,
+        analytics: await withoutReturned(analytics),
         sms: await smsDashboardSummary(),
         deliveries,
         // Every active band, so the card can show a band that earned nothing rather
@@ -2083,7 +2095,7 @@ export async function handleView(request: Request, path: string) {
           .orderBy(desc(paymentTransactions.createdAt)),
       ]);
       const receipt = await orderReceiptContext(payments);
-      return json({ order, items, fulfilments, stores, stock, payments, receipt });
+      return json({ order, items, fulfilments, stores, stock, payments, receipt, returned: await returnedTotal(id) });
     }
     if (view === "customers")
       return json({
@@ -2713,7 +2725,8 @@ export async function handleView(request: Request, path: string) {
       db
         .select({
           orderId: orders.id,
-          createdAt: orders.createdAt,
+          itemId: orderItems.id,
+          createdAt: saleDay,
           status: orders.status,
           total: orders.total,
           branch: branches.name,
@@ -2734,7 +2747,7 @@ export async function handleView(request: Request, path: string) {
         .where(
           and(
             eq(orderItemFulfilments.branchId, branchId),
-            gte(orders.createdAt, since),
+            gte(saleDay, since),
             ne(orders.status, "CANCELLED"),
           ),
         ),
@@ -2746,7 +2759,7 @@ export async function handleView(request: Request, path: string) {
       lowStock: Number(lowStock),
       customers: 0,
       recentOrders,
-      analytics,
+      analytics: await withoutReturned(analytics),
       branch: auth.branch,
     });
   }

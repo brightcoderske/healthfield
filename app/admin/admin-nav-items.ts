@@ -1,9 +1,10 @@
-import { Activity, BookOpen, Stethoscope, Boxes, Building2, ClipboardList, History, Megaphone, Percent, LayoutDashboard, LayoutList, MessageSquareText, Pill, Route, Send, Settings, ShieldCheck, ShoppingBasket, UserCog, Users, WalletCards } from "lucide-react";
+import { Activity, BarChart3, BookOpen, Stethoscope, Boxes, Building2, ClipboardList, History, Megaphone, Percent, LayoutDashboard, LayoutList, MessageSquareText, Pill, Route, Send, Settings, ShieldCheck, ShoppingBasket, UserCog, Users, WalletCards } from "lucide-react";
 
 export const adminNavGroups = [
   { label: "Daily operations", items: [
     ["/admin", "Dashboard", LayoutDashboard],
     ["/admin/walk-in-sales", "Walk-in sale", ShoppingBasket],
+    ["/admin/reports", "Sales & reports", BarChart3],
     ["/admin/unmatched-payments", "Unmatched payments", WalletCards],
     ["/admin/orders", "Orders", ClipboardList],
     ["/admin/past-orders", "Past orders", History],

@@ -2502,6 +2502,8 @@ export async function handleStaffPermissions(request: Request, id: number) {
   if (target.role !== "STAFF") return json({ error: "Granular permissions apply to staff accounts. Administrators already have full access." }, { status: 409 });
   if (!canManageTeamAccount(auth.session.role, target.role)) return json({ error: "You cannot manage permissions for this account." }, { status: 403 });
   const before = normalizeStaffPermissions((await db.select({ permission: staffPermissions.permission }).from(staffPermissions).where(eq(staffPermissions.userId, id))).map((row) => row.permission));
+  // Administrators do not see profit themselves, so they cannot hand it out.
+  if (auth.session.role !== "SUPER_ADMIN" && before.includes("PROFIT_VIEW") !== requested.includes("PROFIT_VIEW")) return json({ error: "Only the owner can give or take the \"See profit\" permission." }, { status: 403 });
   await db.transaction(async (tx) => {
     await tx.delete(staffPermissions).where(eq(staffPermissions.userId, id));
     if (requested.length) await tx.insert(staffPermissions).values(requested.map((permission) => ({ userId: id, permission, grantedBy: auth.session.userId })));

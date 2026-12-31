@@ -5,7 +5,7 @@ export type PosStock = { branchId: number; productId: number; available: number;
 export type PosSession = { id: number; sessionNumber: string; branchId: number; tillId: number; branchName: string; tillName: string; openingFloat: number; openingCash: number; openedAt: string };
 export type HeldSale = { id: number; label: string; customerName: string | null; phone: string | null; email: string | null; cart: Array<{ productId: number; quantity: number }>; discountAmount: number; heldAt: string };
 export type PosExpense = { id: number; category: string; description: string; amount: number; paymentMethod: "CASH" | "MPESA" | "OTHER"; reference: string | null; incurredAt: string };
-export type PosTotals = { sales: number; profit: number; cashSales: number; mpesaSales: number; manualSales: number; discounts: number; expenses: number; cashExpenses: number; expectedCash: number; transactionCount: number; stockReceivedUnits: number } | null;
+export type PosTotals = { sales: number; profit: number | null; cashSales: number; mpesaSales: number; manualSales: number; discounts: number; expenses: number; cashExpenses: number; expectedCash: number; transactionCount: number; stockReceivedUnits: number; returns?: number; pastCash?: number } | null;
 export type PosCashier = { id: number; name: string; role: string; branchId?: number | null };
 export type PosSupplier = { id: number; name: string; phone: string | null; lastReceivedAt: string | null };
 export type PosWorkspaceData = {
@@ -21,6 +21,10 @@ export type PosWorkspaceData = {
   suppliers: PosSupplier[];
   stock: PosStock[];
   activeSession: PosSession | null;
+  /** Every till this cashier has open, the newest first; `activeSession` is the one asked for. */
+  openSessions?: Array<{ id: number; tillId: number; sessionNumber: string; branchName: string; tillName: string; openedAt: string }>;
+  /** What this account may do besides selling. Missing from an older server, and then nothing extra shows. */
+  can?: { multiTill: boolean; backdate: boolean; reports: boolean; live: boolean; returns: boolean; history: boolean };
   heldSales: HeldSale[];
   expenses: PosExpense[];
   totals: PosTotals;

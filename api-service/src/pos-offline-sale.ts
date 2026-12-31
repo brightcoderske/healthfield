@@ -18,7 +18,7 @@ import { allocateDiscount, isDuplicateKey } from "./pos-sale";
 import { requireTeamPermission, sessionHasPermission } from "./staff-permissions";
 
 const amount = z.coerce.number().finite().nonnegative().max(100_000_000);
-const offlineSaleSchema = z.object({
+export const offlineSaleSchema = z.object({
   id: z.string().uuid(),
   sessionId: z.coerce.number().int().positive(),
   cashierId: z.coerce.number().int().positive(),
@@ -47,7 +47,7 @@ const offlineSaleSchema = z.object({
 const isAdmin = (session: Session) => session.role === "ADMIN" || session.role === "SUPER_ADMIN";
 
 /** The answer for a sale that is already recorded, or null. The same ID with another total is not the same sale. */
-async function alreadyRecorded(id: string, total: number) {
+export async function alreadyRecorded(id: string, total: number) {
   const [order] = await getDb().select({ id: orders.id, orderNumber: orders.orderNumber, total: orders.total, paymentStatus: orders.paymentStatus }).from(orders).where(eq(orders.checkoutToken, id)).limit(1);
   if (!order) return null;
   if (Math.abs(Number(order.total) - total) > 0.004) return json({ error: `This sale's ID already belongs to ${order.orderNumber}, which has a different total. Ask an administrator to compare the two.` }, { status: 409 });

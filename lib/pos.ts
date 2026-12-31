@@ -22,8 +22,8 @@ export function splitPaymentBalances(total: number, parts: Array<{ amount: numbe
 }
 
 /** Opening cash is what is physically counted; float is displayed separately. */
-export function expectedSessionCash(input: { openingCash: number; cashSales: number; cashExpenses: number }) {
-  return cents(input.openingCash + input.cashSales - input.cashExpenses);
+export function expectedSessionCash(input: { openingCash: number; cashSales: number; cashExpenses: number; cashReturns?: number; pastCash?: number }) {
+  return cents(input.openingCash + input.cashSales + (input.pastCash ?? 0) - input.cashExpenses - (input.cashReturns ?? 0));
 }
 
 export function sessionCashDifference(actualCash: number, expectedCash: number) {

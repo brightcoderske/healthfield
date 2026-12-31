@@ -4,6 +4,9 @@
 //
 //   npm run build && npm run build:api && npm run test:offline-till
 //
+// With --office it checks the sales office instead (scripts/sales-office-checks.mjs), beside this one if wanted:
+// the two use their own database and ports.
+//
 // Needs MySQL on this computer and Chrome (or CHROME_PATH). SCREENSHOTS=<folder> keeps pictures.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -18,10 +21,12 @@ import bcrypt from "bcryptjs";
 import { drizzle } from "drizzle-orm/mysql2";
 import { migrate } from "drizzle-orm/mysql2/migrator";
 import mysql from "mysql2/promise";
+import { officeChecks } from "./sales-office-checks.mjs";
 
 const root = resolve(import.meta.dirname, "..");
-const PORT = 3457, SITE_PORT = 3458, origin = `http://localhost:${PORT}`;
-const url = new URL(process.env.TEST_DATABASE_URL || "mysql://root@127.0.0.1:3306/healthfield_offline_test");
+const OFFICE = process.argv.includes("--office");
+const PORT = OFFICE ? 3467 : 3457, SITE_PORT = PORT + 1, origin = `http://localhost:${PORT}`;
+const url = new URL(process.env.TEST_DATABASE_URL || `mysql://root@127.0.0.1:3306/healthfield_offline_test${OFFICE ? "_office" : ""}`);
 const name = url.pathname.slice(1);
 // It is emptied first and removed at the end, so it can never be pointed at a real database by mistake.
 if (!/^healthfield_offline_test\w*$/.test(name) || !["127.0.0.1", "localhost"].includes(url.hostname)) throw new Error("Only a healthfield_offline_test database on this computer may be used.");
@@ -200,218 +205,221 @@ try {
   let log = ""; for (const stream of [site.stdout, site.stderr]) stream.on("data", (part) => { log += part; });
   await Promise.all([openChrome(), until("the website", async () => { if (site.exitCode !== null) throw new Error(log); return (await fetch(`http://127.0.0.1:${SITE_PORT}/api/pos/ping`)).ok; }, 60)]);
 
-  let session;
-  await check("online: opening a session and a cash sale work as before", async () => {
-    await signIn("amina@example.test");
-    await goto("/staff/sales"); await sees("Open your cashier session");
-    await type('form label:nth-of-type(3) input', "100"); await type('form label:nth-of-type(4) input', "1000");
-    await press("Open session"); await sees("Start a new sale");
-    session = await one("SELECT * FROM pos_sessions WHERE status = 'OPEN'");
-    await sell([PANADOL, PANADOL]); await sees("Sale complete"); await picture("online-complete");
-    const order = await one("SELECT * FROM orders");
-    assert.equal(order.payment_status, "PAID"); assert.equal(Number(order.total), 240);
-    await press("Print receipt");
-    await until("the receipt in the printing frame", () => page((number) => document.querySelector('iframe[title="Receipt printing"]')?.contentDocument?.querySelector(".thermal-receipt")?.innerText.includes(number), order.order_number));
-    await press("New sale"); await until("fresh stock", async () => await left(PANADOL) === 18);
-    await until("the till saved on this computer", () => page(async () => Boolean(await (await caches.open("healthfield-till")).match("/pos"))), 40);
-    await add(PANADOL); await add(NIVEA); await add(VITAMIN); await sleep(300); await picture("online-till");
-    if (pictures) for (const [title, width, height] of [["tablet", 1024, 768], ["phone", 390, 800]]) { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); await sleep(300); await picture(title); }
-    await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await press("Clear"); await sees("Start a new sale");
-  });
+  if (OFFICE) await officeChecks({ q, one, page, press, type, sees, until, goto, signIn, sell, check, picture, stock, product, people: { amina, brian } });
+  else {
+    let session;
+    await check("online: opening a session and a cash sale work as before", async () => {
+      await signIn("amina@example.test");
+      await goto("/staff/sales"); await sees("Open your cashier session");
+      await type('form label:nth-of-type(3) input', "100"); await type('form label:nth-of-type(4) input', "1000");
+      await press("Open session"); await sees("Start a new sale");
+      session = await one("SELECT * FROM pos_sessions WHERE status = 'OPEN'");
+      await sell([PANADOL, PANADOL]); await sees("Sale complete"); await picture("online-complete");
+      const order = await one("SELECT * FROM orders");
+      assert.equal(order.payment_status, "PAID"); assert.equal(Number(order.total), 240);
+      await press("Print receipt");
+      await until("the receipt in the printing frame", () => page((number) => document.querySelector('iframe[title="Receipt printing"]')?.contentDocument?.querySelector(".thermal-receipt")?.innerText.includes(number), order.order_number));
+      await press("New sale"); await until("fresh stock", async () => await left(PANADOL) === 18);
+      await until("the till saved on this computer", () => page(async () => Boolean(await (await caches.open("healthfield-till")).match("/pos"))), 40);
+      await add(PANADOL); await add(NIVEA); await add(VITAMIN); await sleep(300); await picture("online-till");
+      if (pictures) for (const [title, width, height] of [["tablet", 1024, 768], ["phone", 390, 800]]) { await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false }); await sleep(300); await picture(title); }
+      await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+      await press("Clear"); await sees("Start a new sale");
+    });
 
-  await check("offline: a cash sale is kept on the computer, stock goes down, nothing reaches the server", async () => {
-    await cut();
-    await sell([PANADOL]); await sees("Sale saved"); await picture("offline-saved"); await press("New sale");
-    assert.equal(await unsent(), 1); assert.equal(await orders(), 1); assert.equal(await left(PANADOL), 17);
-    await sees("1 sale waiting to be sent");
-  });
+    await check("offline: a cash sale is kept on the computer, stock goes down, nothing reaches the server", async () => {
+      await cut();
+      await sell([PANADOL]); await sees("Sale saved"); await picture("offline-saved"); await press("New sale");
+      assert.equal(await unsent(), 1); assert.equal(await orders(), 1); assert.equal(await left(PANADOL), 17);
+      await sees("1 sale waiting to be sent");
+    });
 
-  await check("the browser is killed with a sale waiting; the till opens again without internet and sells on", async () => {
-    await killChrome(); await openChrome();
-    await goto("/staff/sales"); await sees("Continue this cashier session?"); await press("Continue session");
-    assert.equal(await page(() => location.pathname), "/pos");
-    assert.equal(await unsent(), 1); assert.equal(await left(PANADOL), 17);
-    // Prescription-only: refused until the cashier confirms.
-    await sell([DETTOL]); await sees("Confirm that you have seen the prescription");
-    await page(() => document.querySelector('input[type="checkbox"]').click()); await press("Complete sale"); await sees("Sale saved"); await press("New sale");
-    // Codes typed by hand: one Safaricom will know, one mistyped.
-    await sell([VITAMIN], { code: "TLV4K7M2QX" }); await sees("not yet verified"); await picture("offline-mpesa");
-    // The till prints this receipt itself. The print window is held back so that the paper can be looked at.
-    await page(() => { window.print = () => {}; }); await press("Print receipt");
-    const paper = await until("the receipt", () => page(() => document.querySelector(".offline-receipt")?.textContent));
-    for (const words of ["OFF-TST1-", "TLV4K7M2QX", "NOT YET VERIFIED", "ORDER TOTAL", "950.00", "Made without internet"]) assert.ok(paper.includes(words), `the receipt says "${words}"`);
-    assert.ok(!paper.includes("TOTAL PAID"));
-    // Having the words is not enough: in print nothing may lie over them, or the paper comes out white.
-    await send("Emulation.setEmulatedMedia", { media: "print" }); await sleep(300);
-    const onTop = await page(() => { const box = document.querySelector(".offline-receipt .thermal-receipt").getBoundingClientRect(); return document.elementFromPoint(box.left + box.width / 2, box.top + 60)?.closest(".offline-receipt") !== null; });
-    if (pictures) { await picture("offline-receipt"); writeFileSync(join(pictures, "offline-receipt.pdf"), Buffer.from((await send("Page.printToPDF", { preferCSSPageSize: true, printBackground: true })).data, "base64")); }
-    await send("Emulation.setEmulatedMedia", { media: "" });
-    assert.equal(onTop, true, "the printed receipt is not covered by the page");
-    await press("New sale");
-    await sell([VITAMIN], { code: "TLV4K7M2QA" }); await sees("Sale saved"); await press("New sale");
-    await add(NIVEA); await press("Pay Now"); await picture("offline-pay"); await press("Close", "form"); await press("Clear");
-    assert.equal(await unsent(), 4); assert.equal(await orders(), 1);
-  });
+    await check("the browser is killed with a sale waiting; the till opens again without internet and sells on", async () => {
+      await killChrome(); await openChrome();
+      await goto("/staff/sales"); await sees("Continue this cashier session?"); await press("Continue session");
+      assert.equal(await page(() => location.pathname), "/pos");
+      assert.equal(await unsent(), 1); assert.equal(await left(PANADOL), 17);
+      // Prescription-only: refused until the cashier confirms.
+      await sell([DETTOL]); await sees("Confirm that you have seen the prescription");
+      await page(() => document.querySelector('input[type="checkbox"]').click()); await press("Complete sale"); await sees("Sale saved"); await press("New sale");
+      // Codes typed by hand: one Safaricom will know, one mistyped.
+      await sell([VITAMIN], { code: "TLV4K7M2QX" }); await sees("not yet verified"); await picture("offline-mpesa");
+      // The till prints this receipt itself. The print window is held back so that the paper can be looked at.
+      await page(() => { window.print = () => {}; }); await press("Print receipt");
+      const paper = await until("the receipt", () => page(() => document.querySelector(".offline-receipt")?.textContent));
+      for (const words of ["OFF-TST1-", "TLV4K7M2QX", "NOT YET VERIFIED", "ORDER TOTAL", "950.00", "Made without internet"]) assert.ok(paper.includes(words), `the receipt says "${words}"`);
+      assert.ok(!paper.includes("TOTAL PAID"));
+      // Having the words is not enough: in print nothing may lie over them, or the paper comes out white.
+      await send("Emulation.setEmulatedMedia", { media: "print" }); await sleep(300);
+      const onTop = await page(() => { const box = document.querySelector(".offline-receipt .thermal-receipt").getBoundingClientRect(); return document.elementFromPoint(box.left + box.width / 2, box.top + 60)?.closest(".offline-receipt") !== null; });
+      if (pictures) { await picture("offline-receipt"); writeFileSync(join(pictures, "offline-receipt.pdf"), Buffer.from((await send("Page.printToPDF", { preferCSSPageSize: true, printBackground: true })).data, "base64")); }
+      await send("Emulation.setEmulatedMedia", { media: "" });
+      assert.equal(onTop, true, "the printed receipt is not covered by the page");
+      await press("New sale");
+      await sell([VITAMIN], { code: "TLV4K7M2QA" }); await sees("Sale saved"); await press("New sale");
+      await add(NIVEA); await press("Pay Now"); await picture("offline-pay"); await press("Close", "form"); await press("Clear");
+      assert.equal(await unsent(), 4); assert.equal(await orders(), 1);
+    });
 
-  await check("a hotspot's login page does not count as sent", async () => {
-    mode = "wifi"; await page(() => { window.dispatchEvent(new Event("online")); }); await sleep(1500);
-    assert.equal(await unsent(), 4); await sees("No internet");
-  });
+    await check("a hotspot's login page does not count as sent", async () => {
+      mode = "wifi"; await page(() => { window.dispatchEvent(new Event("online")); }); await sleep(1500);
+      assert.equal(await unsent(), 4); await sees("No internet");
+    });
 
-  await check("the connection drops while sending: the server has the sale, the till tries again, it is recorded once", async () => {
-    // Meanwhile another till sold the last Panadol, a price changed, and Safaricom reported two payments.
-    await q("UPDATE branch_inventory SET quantity_available = 0 WHERE product_id = ?", [product[PANADOL]]);
-    await q("UPDATE products SET price = 400 WHERE id = ?", [product[DETTOL]]);
-    await q("INSERT INTO mpesa_incoming_payments (receipt_number, amount, payer_name) VALUES ('TLV4K7M2QX', 950, 'A Customer'), ('TLV4K7M2QB', 950, 'B Customer')");
-    mode = "drop"; const before = dropped; await page(() => { window.dispatchEvent(new Event("online")); });
-    await until("the server to have the first sale", async () => await orders() === 2);
-    await until("the lost answer", () => dropped > before); await sleep(300);
-    assert.equal(await unsent(), 4, "an unanswered sale stays on the till");
-    // Even a cut like that followed by the browser closing.
-    await killChrome(); await openChrome(); mode = "down"; await goto("/pos"); await sees("Continue this cashier session?"); assert.equal(await unsent(), 4);
-    mode = "up"; await signIn("amina@example.test"); await goto("/staff");
-    await until("all sales sent from behind the back office", async () => await unsent() === 0);
-    assert.equal(await orders(), 5);
-    const rows = await q("SELECT o.*, unix_timestamp(o.transacted_at) AS sold FROM orders o ORDER BY id");
-    assert.deepEqual(rows.map((row) => Number(row.total)), [240, 120, 350, 950, 950], "in the order they were made, at the prices charged");
-    const till = await kept();
-    till.forEach((entry, index) => assert.ok(Math.abs(Date.parse(entry.sale.soldAt) / 1000 - rows[index + 1].sold) < 2, "recorded with the time of the sale"));
-    assert.deepEqual(rows.map((row) => row.payment_status), ["PAID", "PAID", "PAID", "PAID", "PENDING"], "only the code Safaricom knows is confirmed");
-    assert.deepEqual(await stock(product[PANADOL]), { available: 0, reserved: 0 });
-    assert.deepEqual(await stock(product[VITAMIN]), { available: 19, reserved: 1 }, "unverified goods stay reserved");
-    assert.match(till[1].notes.join(), /shelf price is now KES 400/);
-    assert.equal(till[3].paid, false);
-    assert.ok(!JSON.stringify(till).includes("customerName"));
-    assert.equal((await one("SELECT COUNT(*) AS n FROM payment_transactions WHERE receipt_number = ?", [`CASH-${till[0].sale.receiptNumber}`])).n, 1, "the number on the customer's paper can be found");
-  });
+    await check("the connection drops while sending: the server has the sale, the till tries again, it is recorded once", async () => {
+      // Meanwhile another till sold the last Panadol, a price changed, and Safaricom reported two payments.
+      await q("UPDATE branch_inventory SET quantity_available = 0 WHERE product_id = ?", [product[PANADOL]]);
+      await q("UPDATE products SET price = 400 WHERE id = ?", [product[DETTOL]]);
+      await q("INSERT INTO mpesa_incoming_payments (receipt_number, amount, payer_name) VALUES ('TLV4K7M2QX', 950, 'A Customer'), ('TLV4K7M2QB', 950, 'B Customer')");
+      mode = "drop"; const before = dropped; await page(() => { window.dispatchEvent(new Event("online")); });
+      await until("the server to have the first sale", async () => await orders() === 2);
+      await until("the lost answer", () => dropped > before); await sleep(300);
+      assert.equal(await unsent(), 4, "an unanswered sale stays on the till");
+      // Even a cut like that followed by the browser closing.
+      await killChrome(); await openChrome(); mode = "down"; await goto("/pos"); await sees("Continue this cashier session?"); assert.equal(await unsent(), 4);
+      mode = "up"; await signIn("amina@example.test"); await goto("/staff");
+      await until("all sales sent from behind the back office", async () => await unsent() === 0);
+      assert.equal(await orders(), 5);
+      const rows = await q("SELECT o.*, unix_timestamp(o.transacted_at) AS sold FROM orders o ORDER BY id");
+      assert.deepEqual(rows.map((row) => Number(row.total)), [240, 120, 350, 950, 950], "in the order they were made, at the prices charged");
+      const till = await kept();
+      till.forEach((entry, index) => assert.ok(Math.abs(Date.parse(entry.sale.soldAt) / 1000 - rows[index + 1].sold) < 2, "recorded with the time of the sale"));
+      assert.deepEqual(rows.map((row) => row.payment_status), ["PAID", "PAID", "PAID", "PAID", "PENDING"], "only the code Safaricom knows is confirmed");
+      assert.deepEqual(await stock(product[PANADOL]), { available: 0, reserved: 0 });
+      assert.deepEqual(await stock(product[VITAMIN]), { available: 19, reserved: 1 }, "unverified goods stay reserved");
+      assert.match(till[1].notes.join(), /shelf price is now KES 400/);
+      assert.equal(till[3].paid, false);
+      assert.ok(!JSON.stringify(till).includes("customerName"));
+      assert.equal((await one("SELECT COUNT(*) AS n FROM payment_transactions WHERE receipt_number = ?", [`CASH-${till[0].sale.receiptNumber}`])).n, 1, "the number on the customer's paper can be found");
+    });
 
-  await check("a mistyped code can be corrected and is then confirmed", async () => {
-    await goto("/pos"); await sees("Continue this cashier session?"); await press("Continue session"); await sees("Start a new sale");
-    await press("Offline sales"); await sees("Sent, please check"); await picture("sales-on-this-computer");
-    await type('input[aria-label="Correct M-PESA code"]', "TLV4K7M2QX"); await press("Save code"); await sees("already on another sale");
-    await type('input[aria-label="Correct M-PESA code"]', "TLV4K7M2QB"); await press("Save code");
-    await until("the payment confirmed", async () => (await kept())[3].paid === true);
-    assert.equal((await one("SELECT COUNT(*) AS n FROM orders WHERE payment_status <> 'PAID'")).n, 0);
-    assert.deepEqual(await stock(product[VITAMIN]), { available: 18, reserved: 0 });
-    await press("Close", '[aria-label="Sales on this computer"]');
-  });
+    await check("a mistyped code can be corrected and is then confirmed", async () => {
+      await goto("/pos"); await sees("Continue this cashier session?"); await press("Continue session"); await sees("Start a new sale");
+      await press("Offline sales"); await sees("Sent, please check"); await picture("sales-on-this-computer");
+      await type('input[aria-label="Correct M-PESA code"]', "TLV4K7M2QX"); await press("Save code"); await sees("already on another sale");
+      await type('input[aria-label="Correct M-PESA code"]', "TLV4K7M2QB"); await press("Save code");
+      await until("the payment confirmed", async () => (await kept())[3].paid === true);
+      assert.equal((await one("SELECT COUNT(*) AS n FROM orders WHERE payment_status <> 'PAID'")).n, 0);
+      assert.deepEqual(await stock(product[VITAMIN]), { available: 18, reserved: 0 });
+      await press("Close", '[aria-label="Sales on this computer"]');
+    });
 
-  await check("the same sale arriving five times at once is recorded once", async () => {
-    const before = await orders();
-    const sale = { ...(await kept())[0].sale, id: randomUUID(), items: [{ productId: product[NIVEA], name: NIVEA, quantity: 1, unitPrice: 650, shelfPrice: 650 }], payments: [{ method: "CASH", amount: 650, cashReceived: 1000 }], total: 650 };
-    const answers = await page((sale) => Promise.all(Array.from({ length: 5 }, async () => { const answer = await fetch("/api/pos/offline-sales", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sale) }); return [answer.ok, (await answer.json()).id]; })), sale);
-    assert.ok(answers.every(([ok]) => ok), JSON.stringify(answers)); assert.equal(new Set(answers.map(([, id]) => id)).size, 1);
-    assert.equal(await orders(), before + 1); assert.equal((await stock(product[NIVEA])).available, 19);
-  });
+    await check("the same sale arriving five times at once is recorded once", async () => {
+      const before = await orders();
+      const sale = { ...(await kept())[0].sale, id: randomUUID(), items: [{ productId: product[NIVEA], name: NIVEA, quantity: 1, unitPrice: 650, shelfPrice: 650 }], payments: [{ method: "CASH", amount: 650, cashReceived: 1000 }], total: 650 };
+      const answers = await page((sale) => Promise.all(Array.from({ length: 5 }, async () => { const answer = await fetch("/api/pos/offline-sales", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(sale) }); return [answer.ok, (await answer.json()).id]; })), sale);
+      assert.ok(answers.every(([ok]) => ok), JSON.stringify(answers)); assert.equal(new Set(answers.map(([, id]) => id)).size, 1);
+      assert.equal(await orders(), before + 1); assert.equal((await stock(product[NIVEA])).available, 19);
+    });
 
-  await check("an online sale whose answer is lost is kept and sent again under the same ID", async () => {
-    const before = await orders();
-    mode = "drop"; await sell([NIVEA]); await sees("Sale saved"); await press("New sale");
-    assert.equal(await orders(), before + 1, "the server had it already"); assert.equal(await unsent(), 1);
-    await back(); await until("the sale sent", async () => await unsent() === 0);
-    assert.equal(await orders(), before + 1); assert.equal((await stock(product[NIVEA])).available, 18);
-  });
+    await check("an online sale whose answer is lost is kept and sent again under the same ID", async () => {
+      const before = await orders();
+      mode = "drop"; await sell([NIVEA]); await sees("Sale saved"); await press("New sale");
+      assert.equal(await orders(), before + 1, "the server had it already"); assert.equal(await unsent(), 1);
+      await back(); await until("the sale sent", async () => await unsent() === 0);
+      assert.equal(await orders(), before + 1); assert.equal((await stock(product[NIVEA])).available, 18);
+    });
 
-  await check("a sign-in that ended does not lose the sale; it goes after signing in again", async () => {
-    const before = await orders();
-    await q("UPDATE auth_sessions SET revoked_at = NOW()");
-    await sell([NIVEA]); await sees("Sale saved"); await press("New sale"); await sees("Your sign-in has ended");
-    assert.equal(await orders(), before); assert.equal(await unsent(), 1);
-    await signIn("amina@example.test"); await goto("/pos"); await until("the sale sent", async () => await unsent() === 0);
-    assert.equal(await orders(), before + 1);
-  });
+    await check("a sign-in that ended does not lose the sale; it goes after signing in again", async () => {
+      const before = await orders();
+      await q("UPDATE auth_sessions SET revoked_at = NOW()");
+      await sell([NIVEA]); await sees("Sale saved"); await press("New sale"); await sees("Your sign-in has ended");
+      assert.equal(await orders(), before); assert.equal(await unsent(), 1);
+      await signIn("amina@example.test"); await goto("/pos"); await until("the sale sent", async () => await unsent() === 0);
+      assert.equal(await orders(), before + 1);
+    });
 
-  await check("a session closed elsewhere still gets its sale, and its expected cash is put right", async () => {
-    await sees("Continue this cashier session?"); await press("Continue session"); await cut();
-    await sell([NIVEA]); await sees("Sale saved"); await press("New sale");
-    await press("Close session"); await sees("Close the session after it has been sent"); await press("Close", "section");
-    await q("UPDATE pos_sessions SET status = 'CLOSED', expected_cash = 5000, actual_cash = 5650, cash_difference = 650, closed_at = NOW() WHERE id = ?", [session.id]);
-    await back(); await until("the sale sent", async () => await unsent() === 0);
-    const closed = await one("SELECT * FROM pos_sessions WHERE id = ?", [session.id]);
-    assert.equal(Number(closed.expected_cash), 5650); assert.equal(Number(closed.cash_difference), 0); assert.match(closed.closing_notes, /arrived after closing/);
-    await sees("Open your cashier session");
-    await q("UPDATE pos_sessions SET status = 'OPEN', closed_at = NULL WHERE id = ?", [session.id]);
-    await goto("/pos"); await sees("Continue this cashier session?"); await press("Continue session");
-  });
+    await check("a session closed elsewhere still gets its sale, and its expected cash is put right", async () => {
+      await sees("Continue this cashier session?"); await press("Continue session"); await cut();
+      await sell([NIVEA]); await sees("Sale saved"); await press("New sale");
+      await press("Close session"); await sees("Close the session after it has been sent"); await press("Close", "section");
+      await q("UPDATE pos_sessions SET status = 'CLOSED', expected_cash = 5000, actual_cash = 5650, cash_difference = 650, closed_at = NOW() WHERE id = ?", [session.id]);
+      await back(); await until("the sale sent", async () => await unsent() === 0);
+      const closed = await one("SELECT * FROM pos_sessions WHERE id = ?", [session.id]);
+      assert.equal(Number(closed.expected_cash), 5650); assert.equal(Number(closed.cash_difference), 0); assert.match(closed.closing_notes, /arrived after closing/);
+      await sees("Open your cashier session");
+      await q("UPDATE pos_sessions SET status = 'OPEN', closed_at = NULL WHERE id = ?", [session.id]);
+      await goto("/pos"); await sees("Continue this cashier session?"); await press("Continue session");
+    });
 
-  await check("a refused sale stays, does not hold up the next one, and can be tried again or settled by hand", async () => {
-    await cut();
-    await sell([NIVEA]); await sees("Sale saved"); await press("New sale");
-    await sell([VITAMIN]); await sees("Sale saved"); await press("New sale");
-    const before = await orders();
-    const waiting = (await kept()).filter((entry) => entry.status === "WAITING");
-    await q("INSERT INTO orders (order_number, checkout_token, customer_name, phone, fulfilment_method, subtotal, total) VALUES ('CLASH', ?, 'x', 'x', 'PICKUP', 1, 1)", [waiting[0].id]);
-    await back(); await sees("could not be recorded");
-    assert.equal(await orders(), before + 2, "the sale behind it went through"); assert.equal(await unsent(), 1);
-    await press("See sales"); await sees("Needs your attention"); await picture("refused");
-    await press("Try again"); await until("refused again", async () => { const entry = (await kept()).find(({ id }) => id === waiting[0].id); return entry.status === "REFUSED" && !(await page(() => document.body.innerText.includes("Waiting to be sent"))); });
-    await press("Settle by hand"); await type('input[aria-label="What was done about this sale?"]', "Entered again by hand"); await press("Take off this computer");
-    await until("the sale off the till", async () => await unsent() === 0);
-    const copy = await one("SELECT metadata FROM activity_logs WHERE action = 'POS_OFFLINE_SALE_SET_ASIDE'");
-    assert.match(JSON.stringify(copy.metadata), /Nivea Natural Glow/, "a full copy is kept on the server");
-    await press("Close", '[aria-label="Sales on this computer"]');
-  });
+    await check("a refused sale stays, does not hold up the next one, and can be tried again or settled by hand", async () => {
+      await cut();
+      await sell([NIVEA]); await sees("Sale saved"); await press("New sale");
+      await sell([VITAMIN]); await sees("Sale saved"); await press("New sale");
+      const before = await orders();
+      const waiting = (await kept()).filter((entry) => entry.status === "WAITING");
+      await q("INSERT INTO orders (order_number, checkout_token, customer_name, phone, fulfilment_method, subtotal, total) VALUES ('CLASH', ?, 'x', 'x', 'PICKUP', 1, 1)", [waiting[0].id]);
+      await back(); await sees("could not be recorded"); await until("the sale behind it sent", async () => await unsent() === 1);
+      assert.equal(await orders(), before + 2, "the sale behind it went through"); assert.equal(await unsent(), 1);
+      await press("See sales"); await sees("Needs your attention"); await picture("refused");
+      await press("Try again"); await until("refused again", async () => { const entry = (await kept()).find(({ id }) => id === waiting[0].id); return entry.status === "REFUSED" && !(await page(() => document.body.innerText.includes("Waiting to be sent"))); });
+      await press("Settle by hand"); await type('input[aria-label="What was done about this sale?"]', "Entered again by hand"); await press("Take off this computer");
+      await until("the sale off the till", async () => await unsent() === 0);
+      const copy = await one("SELECT metadata FROM activity_logs WHERE action = 'POS_OFFLINE_SALE_SET_ASIDE'");
+      assert.match(JSON.stringify(copy.metadata), /Nivea Natural Glow/, "a full copy is kept on the server");
+      await press("Close", '[aria-label="Sales on this computer"]');
+    });
 
-  await check("a new version loads by itself, but never during a sale", async () => {
-    await add(NIVEA); newVersion = "testversion2";
-    await cut(); await back(); await sees("Online");
-    await until("the new version noticed", () => page(() => sessionStorage.getItem("healthfield:pos:new-version") === "testversion2"));
-    await sleep(2500);
-    assert.notEqual(await page(() => document.querySelector("[data-till-version]").dataset.tillVersion), "testversion2", "not while something is being sold");
-    await press("Clear");
-    await until("the new version", () => page(() => document.querySelector("[data-till-version]")?.dataset.tillVersion === "testversion2"));
-    await sees("Start a new sale"); await sleep(2500);
-    assert.equal(await page(() => performance.getEntriesByType("navigation")[0].type), "reload");
-  });
+    await check("a new version loads by itself, but never during a sale", async () => {
+      await add(NIVEA); newVersion = "testversion2";
+      await cut(); await back(); await sees("Online");
+      await until("the new version noticed", () => page(() => sessionStorage.getItem("healthfield:pos:new-version") === "testversion2"));
+      await sleep(2500);
+      assert.notEqual(await page(() => document.querySelector("[data-till-version]").dataset.tillVersion), "testversion2", "not while something is being sold");
+      await press("Clear");
+      await until("the new version", () => page(() => document.querySelector("[data-till-version]")?.dataset.tillVersion === "testversion2"));
+      await sees("Start a new sale"); await sleep(2500);
+      assert.equal(await page(() => performance.getEntriesByType("navigation")[0].type), "reload");
+    });
 
-  await check("another cashier's sales wait for their owner, unless an administrator sends them", async () => {
-    await cut(); await sell([NIVEA]); await sees("Sale saved"); await press("New sale");
-    mode = "up"; await signIn("brian@example.test"); await goto("/staff"); await sleep(2500);
-    assert.equal(await unsent(), 1);
-    await signIn("owner@example.test"); await goto("/pos"); await sees("Open your cashier session"); await press("See sales"); await sees("Sent when Amina signs in");
-    await press("Also send other cashiers' sales"); await until("the sale sent", async () => await unsent() === 0);
-    assert.equal((await one("SELECT cashier_id FROM orders ORDER BY id DESC LIMIT 1")).cashier_id, amina, "it stays Amina's sale");
-  });
+    await check("another cashier's sales wait for their owner, unless an administrator sends them", async () => {
+      await cut(); await sell([NIVEA]); await sees("Sale saved"); await press("New sale");
+      mode = "up"; await signIn("brian@example.test"); await goto("/staff"); await sleep(2500);
+      assert.equal(await unsent(), 1);
+      await signIn("owner@example.test"); await goto("/pos"); await sees("Open your cashier session"); await press("See sales"); await sees("Sent when Amina signs in");
+      await press("Also send other cashiers' sales"); await until("the sale sent", async () => await unsent() === 0);
+      assert.equal((await one("SELECT cashier_id FROM orders ORDER BY id DESC LIMIT 1")).cashier_id, amina, "it stays Amina's sale");
+    });
 
-  await check("signing out warns, clears the shop's figures, and keeps the unsent sale", async () => {
-    await signIn("amina@example.test"); await goto("/pos"); await sees("Continue this cashier session?"); await press("Continue session"); await cut();
-    await sell([NIVEA]); await sees("Sale saved"); await press("New sale");
-    // Held back here, so that it is still waiting when the cashier signs out.
-    mode = "drop"; await goto("/staff"); await until("the back office", () => page(() => Boolean(document.querySelector('form[action="/api/auth/logout"]')) && document.readyState === "complete")); await sleep(1500);
-    dialogs = [];
-    await page(() => document.querySelector('form[action="/api/auth/logout"] button').click());
-    await until("the warning", () => dialogs.some((words) => /not reached the server/.test(words)));
-    await until("signed out", () => page(() => !location.pathname.startsWith("/staff")));
-    const till = await kept();
-    assert.equal(till.filter((entry) => entry.status === "WAITING").length, 1); assert.equal(till.filter((entry) => entry.status === "SENT" && entry.paid !== false).length, 0);
-    mode = "down"; await goto("/pos"); await sees("no saved till for you yet"); await sees("safely kept on this computer");
-    mode = "up"; await signIn("amina@example.test"); await goto("/pos"); await until("the sale sent", async () => await unsent() === 0);
-  });
+    await check("signing out warns, clears the shop's figures, and keeps the unsent sale", async () => {
+      await signIn("amina@example.test"); await goto("/pos"); await sees("Continue this cashier session?"); await press("Continue session"); await cut();
+      await sell([NIVEA]); await sees("Sale saved"); await press("New sale");
+      // Held back here, so that it is still waiting when the cashier signs out.
+      mode = "drop"; await goto("/staff"); await until("the back office", () => page(() => Boolean(document.querySelector('form[action="/api/auth/logout"]')) && document.readyState === "complete")); await sleep(1500);
+      dialogs = [];
+      await page(() => document.querySelector('form[action="/api/auth/logout"] button').click());
+      await until("the warning", () => dialogs.some((words) => /not reached the server/.test(words)));
+      await until("signed out", () => page(() => !location.pathname.startsWith("/staff")));
+      const till = await kept();
+      assert.equal(till.filter((entry) => entry.status === "WAITING").length, 1); assert.equal(till.filter((entry) => entry.status === "SENT" && entry.paid !== false).length, 0);
+      mode = "down"; await goto("/pos"); await sees("no saved till for you yet"); await sees("safely kept on this computer");
+      mode = "up"; await signIn("amina@example.test"); await goto("/pos"); await until("the sale sent", async () => await unsent() === 0);
+    });
 
-  await check("Healthfield POS can be installed, and in its own window it is the till and nothing else", async () => {
-    await goto("/staff/sales"); await until("Download POS on the website's till", () => page(() => document.querySelector('a[href="/pos/download"]')?.innerText.includes("Download POS")));
-    await goto("/pos/download"); await sees("Install on this computer"); await sleep(500); await picture("download");
-    const { url: manifest, errors, data } = await send("Page.getAppManifest");
-    assert.match(manifest, /\/pos\.webmanifest$/); assert.deepEqual(errors, []); assert.equal(JSON.parse(data).name, "Healthfield POS");
-    // A private window is the one objection a test browser may have; anything else would hide the install offer.
-    const { installabilityErrors } = await send("Page.getInstallabilityErrors");
-    assert.deepEqual(installabilityErrors.filter(({ errorId }) => errorId !== "in-incognito"), []);
-    await press("Install on this computer"); await sleep(300); await picture("download-by-hand");
-    // The window an installed app has: no address bar, and the page is told so.
-    await killChrome(); await openChrome(`--app=${origin}/pos`); await goto("/pos");
-    assert.equal(await page(() => matchMedia("(display-mode: standalone)").matches), true); await sees("Continue this cashier session?"); await picture("app-session"); await press("Continue session"); await sees("Sign out"); await picture("app-till");
-    assert.ok(!/Leave POS|Download POS|Show menu/.test(await text()));
-    await cut(); dialogs = []; await press("Sign out"); await until("the refusal", () => dialogs.some((words) => /needs internet/.test(words)));
-    await back(); await sees("Online"); await press("Sign out"); await until("the sign-in", () => page(() => location.pathname === "/login"));
-    await killChrome(); await openChrome();
-  });
+    await check("Healthfield POS can be installed, and in its own window it is the till and nothing else", async () => {
+      await goto("/staff/sales"); await until("Download POS on the website's till", () => page(() => document.querySelector('a[href="/pos/download"]')?.innerText.includes("Download POS")));
+      await goto("/pos/download"); await sees("Install on this computer"); await sleep(500); await picture("download");
+      const { url: manifest, errors, data } = await send("Page.getAppManifest");
+      assert.match(manifest, /\/pos\.webmanifest$/); assert.deepEqual(errors, []); assert.equal(JSON.parse(data).name, "Healthfield POS");
+      // A private window is the one objection a test browser may have; anything else would hide the install offer.
+      const { installabilityErrors } = await send("Page.getInstallabilityErrors");
+      assert.deepEqual(installabilityErrors.filter(({ errorId }) => errorId !== "in-incognito"), []);
+      await press("Install on this computer"); await sleep(300); await picture("download-by-hand");
+      // The window an installed app has: no address bar, and the page is told so.
+      await killChrome(); await openChrome(`--app=${origin}/pos`); await goto("/pos");
+      assert.equal(await page(() => matchMedia("(display-mode: standalone)").matches), true); await sees("Continue this cashier session?"); await picture("app-session"); await press("Continue session"); await sees("Sign out"); await picture("app-till");
+      assert.ok(!/Leave POS|Download POS|Show menu/.test(await text()));
+      await cut(); dialogs = []; await press("Sign out"); await until("the refusal", () => dialogs.some((words) => /needs internet/.test(words)));
+      await back(); await sees("Online"); await press("Sign out"); await until("the sign-in", () => page(() => location.pathname === "/login"));
+      await killChrome(); await openChrome();
+    });
 
-  await check("customers' offline page and the rest of the website's worker are as before", async () => {
-    mode = "down"; await goto("/shop"); await until("the offline page", () => page(() => document.body.innerText.length > 0 && !document.querySelector("[data-till-version]") && location.pathname === "/shop"));
-    assert.equal(await page(async () => Boolean(await (await caches.open("healthfield-offline-1")).match("/offline.html"))), true);
-    mode = "up";
-  });
+    await check("customers' offline page and the rest of the website's worker are as before", async () => {
+      mode = "down"; await goto("/shop"); await until("the offline page", () => page(() => document.body.innerText.length > 0 && !document.querySelector("[data-till-version]") && location.pathname === "/shop"));
+      assert.equal(await page(async () => Boolean(await (await caches.open("healthfield-offline-1")).match("/offline.html"))), true);
+      mode = "up";
+    });
+  }
 
   const twice = await q("SELECT checkout_token FROM orders WHERE checkout_token IS NOT NULL GROUP BY checkout_token HAVING COUNT(*) > 1");
   assert.equal(twice.length, 0);

@@ -1,5 +1,5 @@
-import { BookOpen, Boxes, Stethoscope, ClipboardList, History, LayoutDashboard, Megaphone, MessageSquareText, Percent, Pill, ShieldCheck, ShoppingBasket } from "lucide-react";
-import type { StaffPermission } from "@/lib/staff-permissions";
+import { BarChart3, BookOpen, Boxes, Stethoscope, ClipboardList, History, LayoutDashboard, Megaphone, MessageSquareText, Percent, Pill, ShieldCheck, ShoppingBasket } from "lucide-react";
+import { SALES_OFFICE_PERMISSIONS, type StaffPermission } from "@/lib/staff-permissions";
 
 // The last field is the permission that shows the tab, or a list of which any one is enough.
 export type StaffNavItem = readonly [string, string, typeof LayoutDashboard, StaffPermission | readonly StaffPermission[]];
@@ -8,6 +8,7 @@ export const staffNavGroups = [
   { label: "Shop operations", items: [
     ["/staff", "Dashboard", LayoutDashboard, "DASHBOARD_VIEW"],
     ["/staff/sales", "Point of sale", ShoppingBasket, "POS_USE"],
+    ["/staff/reports", "Sales & reports", BarChart3, SALES_OFFICE_PERMISSIONS],
     // One page: it lists the catalogue for viewing, and becomes the product editor for whoever may manage it.
     ["/staff/products", "Products", Pill, ["PRODUCTS_VIEW", "PRODUCTS_MANAGE"]],
     ["/staff/inventory", "Inventory", Boxes, "INVENTORY_VIEW"],

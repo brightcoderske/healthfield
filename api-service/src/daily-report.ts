@@ -7,6 +7,7 @@ import { getDb, getPool } from "./db";
 import { requireSession } from "./auth";
 import { sendEmail } from "./email";
 import { json } from "./http";
+import { rows } from "./sales-reports";
 
 /**
  * The end-of-day sales and profit note for whoever owns the business.
@@ -22,6 +23,8 @@ const REPORT_HOUR_NAIROBI = 23;
 export type DailyReport = {
   date: string;
   sales: number;
+  /** Given back today, for sales of any day. */
+  returns: number;
   profit: number;
   cost: number;
   orderCount: number;
@@ -37,8 +40,9 @@ const readable = (status: string) => status.replaceAll("_", " ").toLowerCase().r
 /** Everything the note reports, for the trading day the database is currently in. */
 export async function buildDailyReport(): Promise<DailyReport> {
   const db = getDb();
-  const today = sql`date(${orders.createdAt}) = curdate()`;
-  const [dateRows, lines, pipelineRows] = await Promise.all([
+  // The day of the sale, not of typing it in: past sales belong to the day they were made.
+  const today = sql`date(coalesce(${orders.transactedAt}, ${orders.createdAt})) = curdate()`;
+  const [dateRows, lines, pipelineRows, [returned]] = await Promise.all([
     // Asked of the database directly rather than through a table, so an empty shop
     // still knows what day it is.
     getPool().query<RowDataPacket[]>("select date_format(curdate(), '%W, %e %M %Y') as day"),
@@ -61,6 +65,7 @@ export async function buildDailyReport(): Promise<DailyReport> {
       .from(orders)
       .where(inArray(orders.status, [...activeOrderStatuses]))
       .groupBy(orders.status),
+    rows<{ total: string; profit: string }>("select (select coalesce(sum(total_amount), 0) from sale_returns where date(created_at) = curdate()) total, coalesce(sum(if(ri.unit_cost is null, 0, ri.amount - if(ri.restocked, ri.unit_cost * ri.quantity, 0))), 0) profit from sale_return_items ri join sale_returns r on r.id = ri.return_id where date(r.created_at) = curdate()"),
   ]);
 
   const summary = summariseProfit(lines);
@@ -77,7 +82,8 @@ export async function buildDailyReport(): Promise<DailyReport> {
   return {
     date: String(dateRows[0][0]?.day || "") || new Date().toDateString(),
     sales: summary.sales,
-    profit: summary.profit,
+    returns: Number(returned.total),
+    profit: Math.round((summary.profit - Number(returned.profit)) * 100) / 100,
     cost: summary.cost,
     orderCount: new Set(lines.map((line) => line.orderId)).size,
     estimatedSales: summary.estimatedSales,
@@ -120,6 +126,7 @@ function reportHtml(report: DailyReport) {
 <tr><td style="padding:20px 24px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px">
     ${row("Sales today", money(report.sales), true)}
+    ${report.returns ? row("Returned today", `&minus;${money(report.returns)}`) : ""}
     ${row("Cost of goods sold", money(report.cost))}
     ${row("Profit today", money(report.profit), true)}
     ${row("Paid orders", String(report.orderCount))}

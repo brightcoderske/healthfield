@@ -426,6 +426,51 @@ export const orderItems = mysqlTable("order_items", {
   ...timestamps,
 }, (table) => [index("order_items_order_idx").on(table.orderId)]);
 
+/** Goods brought back or a whole sale undone. The sale itself stays as it was made. */
+export const saleReturns = mysqlTable("sale_returns", {
+  id: int("id").autoincrement().primaryKey(),
+  returnNumber: varchar("return_number", { length: 60 }).notNull(),
+  requestToken: varchar("request_token", { length: 64 }).notNull(),
+  orderId: int("order_id").notNull().references(() => orders.id),
+  kind: mysqlEnum("kind", ["RETURN", "REVERSAL"]).notNull(),
+  branchId: int("branch_id").references(() => branches.id),
+  /** The till session it was done at; a CASH refund came out of this session's drawer. */
+  sessionId: int("session_id").references(() => posSessions.id),
+  processedBy: int("processed_by").notNull().references(() => users.id),
+  reason: varchar("reason", { length: 500 }).notNull(),
+  refundMethod: mysqlEnum("refund_method", ["CASH", "MPESA", "OTHER", "NONE"]).notNull(),
+  refundReference: varchar("refund_reference", { length: 120 }),
+  goodsAmount: decimal("goods_amount", { precision: 12, scale: 2 }).notNull(),
+  vatAmount: decimal("vat_amount", { precision: 12, scale: 2 }).notNull(),
+  deliveryAmount: decimal("delivery_amount", { precision: 12, scale: 2 }).notNull(),
+  totalAmount: decimal("total_amount", { precision: 12, scale: 2 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [uniqueIndex("sale_returns_token_unique").on(table.requestToken), index("sale_returns_created_idx").on(table.createdAt)]);
+
+export const saleReturnItems = mysqlTable("sale_return_items", {
+  id: int("id").autoincrement().primaryKey(),
+  returnId: int("return_id").notNull().references(() => saleReturns.id, { onDelete: "cascade" }),
+  orderItemId: int("order_item_id").notNull().references(() => orderItems.id),
+  productId: int("product_id").references(() => products.id, { onDelete: "set null" }),
+  productName: varchar("product_name", { length: 220 }).notNull(),
+  quantity: int("quantity").notNull(),
+  amount: decimal("amount", { precision: 12, scale: 2 }).notNull(),
+  /** What one had cost; null when the sale's profit could not be worked out either. */
+  unitCost: decimal("unit_cost", { precision: 12, scale: 2 }),
+  restocked: boolean("restocked").default(false).notNull(),
+});
+
+/** Sales typed in after the day they were made; orders.transactedAt holds the day of the sale. */
+export const posBackdatedSales = mysqlTable("pos_backdated_sales", {
+  orderId: int("order_id").primaryKey().references(() => orders.id, { onDelete: "cascade" }),
+  enteredBy: int("entered_by").notNull().references(() => users.id),
+  enteredAt: timestamp("entered_at").defaultNow().notNull(),
+  reason: varchar("reason", { length: 300 }).notNull(),
+  /** The open drawer the cash was put in when the sale was entered, if any. */
+  cashSessionId: int("cash_session_id").references(() => posSessions.id),
+  cashAmount: decimal("cash_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+});
+
 export const orderItemFulfilments = mysqlTable("order_item_fulfilments", {
   id: int("id").autoincrement().primaryKey(),
   orderItemId: int("order_item_id").notNull().references(() => orderItems.id),

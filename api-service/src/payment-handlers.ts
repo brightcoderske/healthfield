@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, getTableColumns, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
-import { activityLogs, branchInventory, mpesaIncomingPayments, mpesaStkCallbacks, orderItemFulfilments, orderItems, orders, paymentTransactions, siteSettings, users } from "../../db/schema";
+import { activityLogs, branchInventory, mpesaIncomingPayments, mpesaStkCallbacks, posBackdatedSales, orderItemFulfilments, orderItems, orders, paymentTransactions, siteSettings, users } from "../../db/schema";
 import { requestSession, requireSession } from "./auth";
 import { sendEmailQueued } from "./outbox-delivery";
 import { requireTeamPermission } from "./staff-permissions";
@@ -130,7 +130,9 @@ export async function markPaymentPaid(transactionId: number, details: { receiptN
     await tx.insert(activityLogs).values({ actorId: details.actorId ?? null, action: inventoryFinalized ? "PAYMENT_CONFIRMED" : "PAYMENT_CONFIRMED_STOCK_REVIEW", entityType: "order", entityId: String(order.id), metadata: { transactionId: payment.id, method: payment.method, receiptNumber: details.receiptNumber, amount: details.amount, amountPaid: paidTotal } });
     return { orderId: order.id, newlyPaid: true, inventoryFinalized, componentPaid: true, fullyPaid: true, posSale: payment.channel === "POS" };
   });
-  if (result.newlyPaid) {
+  // A past sale confirmed now was made days ago: a "thank you for your purchase" message would only confuse.
+  const past = result.newlyPaid && "posSale" in result && result.posSale ? await db.select({ id: posBackdatedSales.orderId }).from(posBackdatedSales).where(eq(posBackdatedSales.orderId, result.orderId)).limit(1) : [];
+  if (result.newlyPaid && !past.length) {
     queuePaidOrderNotification(result.orderId);
     // A counter sale paid by M-Pesa or split tenders finishes here, not in pos-sale.ts, which only
     // texts the customer for a cash-only sale. Without this the "Walk-in sale receipt" SMS switch did nothing for them.

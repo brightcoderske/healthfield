@@ -1,6 +1,6 @@
 import { and, desc, gt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { activityLogs, branches, orders, vatRemittances } from "../../db/schema";
+import { activityLogs, branches, orders, saleReturns, vatRemittances } from "../../db/schema";
 import { getDb } from "./db";
 import { json } from "./http";
 import { requireSession } from "./auth";
@@ -24,7 +24,7 @@ export async function vatBalance() {
       id: orders.id,
       orderNumber: orders.orderNumber,
       customerName: orders.customerName,
-      channel: orders.posSessionId,
+      channel: orders.cashierId,
       subtotal: orders.subtotal,
       vat: orders.vat,
       vatRate: orders.vatRate,
@@ -37,9 +37,11 @@ export async function vatBalance() {
     .where(and(gt(orders.vat, "0"), gt(orders.createdAt, since), ne(orders.status, "CANCELLED")))
     .orderBy(desc(orders.createdAt))
     .limit(500);
+  // VAT given back with returned goods is not owed.
+  const [back] = await db.select({ vat: sql<string>`coalesce(sum(${saleReturns.vatAmount}), 0)` }).from(saleReturns).where(gt(saleReturns.createdAt, since));
   return {
     since: since.toISOString(),
-    collected: Math.round(rows.reduce((sum, row) => sum + Number(row.vat), 0) * 100) / 100,
+    collected: Math.round((rows.reduce((sum, row) => sum + Number(row.vat), 0) - Number(back.vat)) * 100) / 100,
     orderCount: rows.length,
     orders: rows.map((row) => ({
       id: row.id,

@@ -12,6 +12,10 @@ export type PosSessionReportData = {
   openingFloat: number;
   openingCash: number;
   sales: number;
+  /** Money given back out of this drawer. */
+  returns: number;
+  /** Cash of earlier sales that was put in this drawer. */
+  pastCash: number;
   profit: number;
   cashSales: number;
   mpesaSales: number;
@@ -81,6 +85,7 @@ export async function renderPosSessionReport(data: PosSessionReportData) {
       ...[
         ["Opening float", data.openingFloat], ["Opening cash counted", data.openingCash],
         ["Cash sales", data.cashSales], ["Cash expenses", -data.cashExpenses],
+        ...(data.returns ? [["Returns paid in cash", -data.returns]] : []), ...(data.pastCash ? [["Cash from past sales", data.pastCash]] : []),
         ["Expected cash", data.expectedCash], ["Actual cash counted", data.actualCash],
         [data.cashDifference < 0 ? "Shortage" : "Surplus", Math.abs(data.cashDifference)],
       ].map(([label, value]) => h(View, { style: styles.row, key: String(label) },

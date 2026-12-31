@@ -84,14 +84,33 @@ export async function keepSale(sale: OfflineSale, details: { branchId: number; c
   void checkConnection();
 }
 
+/**
+ * Which open till this window sells at, for someone with several open. Remembered on the computer for the
+ * next start; a second window of the same computer keeps its own.
+ */
+const TILL_KEY = "healthfield:pos:till-session";
+let ownTill: number | null = null;
+const rememberedTill = () => { try { return Number(localStorage.getItem(TILL_KEY)) || 0; } catch { return 0; } };
+export const chosenTill = () => ownTill ??= rememberedTill();
+export function chooseTill(sessionId: number) {
+  ownTill = sessionId;
+  try { localStorage.setItem(TILL_KEY, String(sessionId)); } catch { /* the newest one opens next time */ }
+}
+/** Keeps the figures for the next start, unless they are of another till than the one this computer is. */
+export async function keepWorkspace(data: PosWorkspaceData) {
+  const own = rememberedTill();
+  if (data.activeSession?.id !== own && data.openSessions?.some((session) => session.id === own)) return;
+  await saveSnapshot(data).catch(() => undefined);
+}
+
 /** The current till figures, kept on the device for the next time there is no internet. */
 export async function readWorkspace(): Promise<{ data: PosWorkspaceData | null; status: number; error: string }> {
   const lossesBefore = losses;
-  const answer = await askServer("/api/pos/state");
+  const answer = await askServer(`/api/pos/state${chosenTill() ? `?sessionId=${chosenTill()}` : ""}`);
   if (answer.status !== 200 || !answer.isJson) return { data: null, status: answer.isJson ? answer.status : 0, error: typeof answer.body.error === "string" ? answer.body.error : "" };
   const data = answer.body as unknown as PosWorkspaceData;
   set({ signedOut: false, ...(losses === lossesBefore ? { online: true } : {}) });
-  await saveSnapshot(data).catch(() => undefined);
+  await keepWorkspace(data);
   return { data, status: 200, error: "" };
 }
 

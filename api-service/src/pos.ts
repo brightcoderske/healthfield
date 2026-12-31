@@ -6,7 +6,7 @@ import { z } from "zod";
 import {
   activityLogs, branches, branchInventory, categories, orderItems, orders, paymentTransactions,
   posExpenses, posHeldSales, posSessions, posStockReceiptItems, posStockReceipts, posSuppliers,
-  posTills, productBatches, products, siteSettings, users,
+  posTills, productBatches, products, saleReturnItems, saleReturns, siteSettings, users,
 } from "../../db/schema";
 import { expectedSessionCash, nairobiDateTime, sessionCashDifference } from "../../lib/pos";
 import { summariseProfit } from "../../lib/profit";
@@ -17,6 +17,8 @@ import { mpesaConfiguration } from "./mpesa";
 import { renderPosSessionReport, type PosSessionReportData } from "./pos-session-report";
 import { storageRoot, validatePrescriptionUpload } from "./prescription-files";
 import { sendSms } from "./sms";
+import { canSeeProfit } from "../../lib/staff-permissions";
+import { sessionExtras } from "./sale-returns";
 import { requireTeamPermission, sessionHasPermission } from "./staff-permissions";
 import { googleMapsBrowserKey } from "./delivery";
 
@@ -64,13 +66,15 @@ export async function posWorkspaceState(request: Request) {
       openingFloat: posSessions.openingFloat, openingCash: posSessions.openingCash,
       openedAtUnix: sql<number>`unix_timestamp(${posSessions.openedAt})`, branchName: branches.name, tillName: posTills.name,
     }).from(posSessions).innerJoin(branches, eq(branches.id, posSessions.branchId)).innerJoin(posTills, eq(posTills.id, posSessions.tillId))
-      .where(and(eq(posSessions.userId, auth.session.userId), eq(posSessions.status, "OPEN"))).orderBy(desc(posSessions.openedAt)).limit(1),
+      .where(and(eq(posSessions.userId, auth.session.userId), eq(posSessions.status, "OPEN"))).orderBy(desc(posSessions.openedAt), desc(posSessions.id)),
     db.select({ posCashEnabled: siteSettings.posCashEnabled, posMpesaEnabled: siteSettings.posMpesaEnabled, posManualEnabled: siteSettings.posManualEnabled, mpesaTillNumber: siteSettings.mpesaTillNumber, mpesaAccountName: siteSettings.mpesaAccountName, vatEnabled: siteSettings.vatEnabled, vatRate: siteSettings.vatRate, pharmacyName: siteSettings.pharmacyName, phone: siteSettings.phone, address: siteSettings.address, licenceNumber: siteSettings.licenceNumber, taxNumber: siteSettings.taxNumber }).from(siteSettings).limit(1),
     db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName, role: users.role, branchId: users.homeBranchId }).from(users).where(and(inArray(users.role, ["STAFF", "ADMIN", "SUPER_ADMIN"]), eq(users.isActive, true))).orderBy(asc(users.firstName), asc(users.lastName)),
     db.select({ id: posSuppliers.id, name: posSuppliers.name, phone: posSuppliers.phone, lastReceivedAtUnix: sql<number | null>`unix_timestamp(${posSuppliers.lastReceivedAt})` }).from(posSuppliers).orderBy(asc(posSuppliers.name)),
     db.select({ id: categories.id, parentId: categories.parentId, name: categories.name }).from(categories).orderBy(asc(categories.displayOrder), asc(categories.name)),
   ]);
-  const active = sessions[0] ?? null;
+  // Each computer remembers which of the cashier's open tills it is; without that, the newest.
+  const wanted = Number(new URL(request.url).searchParams.get("sessionId") || 0);
+  const active = sessions.find((session) => session.id === wanted) ?? sessions[0] ?? null;
   const [held, expenses, totals] = active ? await Promise.all([
     db.select({ id: posHeldSales.id, label: posHeldSales.label, customerName: posHeldSales.customerName, phone: posHeldSales.phone, email: posHeldSales.email, cart: posHeldSales.cart, discountAmount: posHeldSales.discountAmount, heldAtUnix: sql<number>`unix_timestamp(${posHeldSales.heldAt})` }).from(posHeldSales).where(and(eq(posHeldSales.sessionId, active.id), eq(posHeldSales.status, "HELD"))).orderBy(desc(posHeldSales.heldAt)),
     db.select({ id: posExpenses.id, category: posExpenses.category, description: posExpenses.description, amount: posExpenses.amount, paymentMethod: posExpenses.paymentMethod, reference: posExpenses.reference, incurredAtUnix: sql<number>`unix_timestamp(${posExpenses.incurredAt})` }).from(posExpenses).where(eq(posExpenses.sessionId, active.id)).orderBy(desc(posExpenses.incurredAt)),
@@ -96,10 +100,11 @@ export async function posWorkspaceState(request: Request) {
     products: productRows.map((product) => ({ ...product, categoryId: mainCategory(product.categoryId), imageUrl: publicImageUrl(product.imageUrl), price: Number(product.price), discountPrice: product.discountPrice === null ? null : Number(product.discountPrice) })),
     suppliers: supplierRows.map((supplier) => ({ id: supplier.id, name: supplier.name, phone: supplier.phone, lastReceivedAt: supplier.lastReceivedAtUnix === null ? null : new Date(Number(supplier.lastReceivedAtUnix) * 1000).toISOString() })),
     stock: stockRows.map((row) => ({ ...row, available: Number(row.available) })),
+    openSessions: sessions.map((session) => ({ id: session.id, tillId: session.tillId, sessionNumber: session.sessionNumber, branchName: session.branchName, tillName: session.tillName, openedAt: new Date(Number(session.openedAtUnix) * 1000).toISOString() })),
     activeSession: active ? { ...active, openingFloat: Number(active.openingFloat), openingCash: Number(active.openingCash), openedAt: new Date(Number(active.openedAtUnix) * 1000).toISOString() } : null,
     heldSales: held.map((row) => ({ ...row, discountAmount: Number(row.discountAmount), heldAt: new Date(Number(row.heldAtUnix) * 1000).toISOString() })),
     expenses: expenses.map((row) => ({ ...row, amount: Number(row.amount), incurredAt: new Date(Number(row.incurredAtUnix) * 1000).toISOString() })),
-    totals,
+    totals: totals && !canSeeProfit(auth.session.role, auth.session.permissions) ? { ...totals, profit: null } : totals,
     payment: {
       cashEnabled: settings?.posCashEnabled ?? true,
       mpesaEnabled: Boolean(settings?.posMpesaEnabled && mpesaConfiguration()),
@@ -112,6 +117,10 @@ export async function posWorkspaceState(request: Request) {
     vat: { enabled: Boolean(settings?.vatEnabled), rate: Number(settings?.vatRate ?? 0) },
     // Whether this cashier may sell at a price other than the shelf price; the sale checks it again.
     canEditPrices: sessionHasPermission(auth.session, "POS_PRICE_EDIT"),
+    can: {
+      multiTill: sessionHasPermission(auth.session, "POS_MULTI_TILL"), backdate: sessionHasPermission(auth.session, "SALES_BACKDATE"), reports: sessionHasPermission(auth.session, "SALES_REPORTS_VIEW"),
+      live: sessionHasPermission(auth.session, "SALES_LIVE_VIEW"), returns: sessionHasPermission(auth.session, "SALES_RETURN") || sessionHasPermission(auth.session, "SALES_REVERSE"), history: sessionHasPermission(auth.session, "CUSTOMER_HISTORY_VIEW"),
+    },
     // The map search for delivery orders. Without a key the cashier types the address and the fee.
     delivery: { mapsApiKey: googleMapsBrowserKey() || null },
     // What a receipt printed by the till itself, without internet, has to show.
@@ -131,13 +140,14 @@ export async function handlePosSessions(request: Request, sessionId?: number, ac
       const created = await db.transaction(async (tx) => {
         const [till] = await tx.select({ id: posTills.id, branchId: posTills.branchId }).from(posTills).where(and(eq(posTills.id, parsed.data.tillId), eq(posTills.branchId, parsed.data.branchId), eq(posTills.isActive, true))).limit(1).for("update");
         if (!till) throw new Error("Choose an active till for this branch.");
-        const open = await tx.select({ id: posSessions.id, userId: posSessions.userId, tillId: posSessions.tillId }).from(posSessions).where(and(eq(posSessions.status, "OPEN"), sql`(${posSessions.userId} = ${auth.session.userId} or ${posSessions.tillId} = ${till.id})`)).limit(1);
-        if (open[0]) throw new Error(open[0].userId === auth.session.userId ? "You already have an open POS session." : "This till is already open in another session.");
+        const open = await tx.select({ id: posSessions.id, userId: posSessions.userId, tillId: posSessions.tillId }).from(posSessions).where(and(eq(posSessions.status, "OPEN"), sql`(${posSessions.userId} = ${auth.session.userId} or ${posSessions.tillId} = ${till.id})`));
+        if (open.some((entry) => entry.userId === auth.session.userId && entry.tillId === till.id)) throw new Error("You already have this till open. Continue it, or choose another till.");
+        if (open.length && !sessionHasPermission(auth.session, "POS_MULTI_TILL")) throw new Error(open.some((entry) => entry.userId === auth.session.userId) ? "You already have an open POS session." : "This till is already open in another session.");
         const [branch] = await tx.select({ code: branches.code }).from(branches).where(and(eq(branches.id, parsed.data.branchId), eq(branches.isActive, true))).limit(1);
         if (!branch) throw new Error("Choose an active branch.");
         const number = sessionNumber(branch.code);
         const [row] = await tx.insert(posSessions).values({ sessionNumber: number, userId: auth.session.userId, branchId: parsed.data.branchId, tillId: parsed.data.tillId, openingFloat: parsed.data.openingFloat.toFixed(2), openingCash: parsed.data.openingCash.toFixed(2) });
-        await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "POS_SESSION_OPENED", entityType: "pos_session", entityId: String(row.insertId), metadata: { sessionNumber: number, branchId: parsed.data.branchId, tillId: parsed.data.tillId, openingFloat: parsed.data.openingFloat, openingCash: parsed.data.openingCash } });
+        await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "POS_SESSION_OPENED", entityType: "pos_session", entityId: String(row.insertId), metadata: { sessionNumber: number, ...(open.length ? { openedBeside: open.map((entry) => entry.id) } : {}), branchId: parsed.data.branchId, tillId: parsed.data.tillId, openingFloat: parsed.data.openingFloat, openingCash: parsed.data.openingCash } });
         return { id: row.insertId, sessionNumber: number };
       });
       return json({ ok: true, ...created }, { status: 201 });
@@ -166,7 +176,8 @@ export async function handlePosSessions(request: Request, sessionId?: number, ac
         ]);
         const cashSales = cashRows.reduce((sum, row) => sum + Number(row.amount), 0);
         const cashExpenses = expenseRows.reduce((sum, row) => sum + Number(row.amount), 0);
-        const expectedCash = expectedSessionCash({ openingCash: Number(session.openingCash), cashSales, cashExpenses });
+        const extras = await sessionExtras(tx, session.id);
+        const expectedCash = expectedSessionCash({ openingCash: Number(session.openingCash), cashSales, cashExpenses, cashReturns: extras.cashReturns, pastCash: extras.pastCash });
         const difference = sessionCashDifference(parsed.data.actualCash, expectedCash);
         await tx.update(posSessions).set({ status: "CLOSED", actualCash: parsed.data.actualCash.toFixed(2), expectedCash: expectedCash.toFixed(2), cashDifference: difference.toFixed(2), closingNotes: parsed.data.notes || null, closedAt: sql`current_timestamp` }).where(and(eq(posSessions.id, session.id), eq(posSessions.status, "OPEN")));
         await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "POS_SESSION_CLOSED", entityType: "pos_session", entityId: String(session.id), metadata: { sessionNumber: session.sessionNumber, expectedCash, actualCash: parsed.data.actualCash, difference } });
@@ -314,13 +325,14 @@ export async function handlePosStockReceipts(request: Request, receiptId?: numbe
 
 export async function posSessionSummary(sessionId: number) {
   const db = getDb();
-  const [sessionRows, orderRows, paymentRows, expenseRows, lineRows, receivedRows] = await Promise.all([
+  const [sessionRows, orderRows, paymentRows, expenseRows, lineRows, receivedRows, extras] = await Promise.all([
     db.select({ id: posSessions.id, sessionNumber: posSessions.sessionNumber, branchId: posSessions.branchId, openingFloat: posSessions.openingFloat, openingCash: posSessions.openingCash, actualCash: posSessions.actualCash, expectedCash: posSessions.expectedCash, cashDifference: posSessions.cashDifference, closingNotes: posSessions.closingNotes, openedAtUnix: sql<number>`unix_timestamp(${posSessions.openedAt})`, closedAtUnix: sql<number>`unix_timestamp(${posSessions.closedAt})`, branchName: branches.name, tillName: posTills.name, cashierFirst: users.firstName, cashierLast: users.lastName }).from(posSessions).innerJoin(branches, eq(branches.id, posSessions.branchId)).innerJoin(posTills, eq(posTills.id, posSessions.tillId)).innerJoin(users, eq(users.id, posSessions.userId)).where(eq(posSessions.id, sessionId)).limit(1),
     db.select({ id: orders.id, total: orders.total, discount: orders.discount, transactedAtUnix: sql<number>`unix_timestamp(coalesce(${orders.transactedAt},${orders.createdAt}))` }).from(orders).where(and(eq(orders.posSessionId, sessionId), eq(orders.paymentStatus, "PAID"))),
     db.select({ method: paymentTransactions.method, status: paymentTransactions.status, amount: paymentTransactions.amount }).from(paymentTransactions).innerJoin(orders, eq(orders.id, paymentTransactions.orderId)).where(and(eq(orders.posSessionId, sessionId), inArray(paymentTransactions.status, ["PAID", "REFUNDED"]))),
     db.select({ amount: posExpenses.amount, paymentMethod: posExpenses.paymentMethod }).from(posExpenses).where(eq(posExpenses.sessionId, sessionId)),
     db.select({ orderId: orderItems.orderId, productName: orderItems.productName, quantity: orderItems.quantity, lineTotal: orderItems.lineTotal, unitCost: orderItems.unitCost, productCost: products.costPrice }).from(orderItems).innerJoin(orders, eq(orders.id, orderItems.orderId)).leftJoin(products, eq(products.id, orderItems.productId)).where(and(eq(orders.posSessionId, sessionId), eq(orders.paymentStatus, "PAID"))),
     db.select({ quantity: posStockReceiptItems.quantity }).from(posStockReceiptItems).innerJoin(posStockReceipts, eq(posStockReceipts.id, posStockReceiptItems.receiptId)).where(eq(posStockReceipts.sessionId, sessionId)),
+    sessionExtras(db, sessionId),
   ]);
   const session = sessionRows[0];
   if (!session) return null;
@@ -331,7 +343,7 @@ export async function posSessionSummary(sessionId: number) {
   const refunds = paymentRows.filter((row) => row.status === "REFUNDED").reduce((sum, row) => sum + Number(row.amount), 0);
   const expenses = expenseRows.reduce((sum, row) => sum + Number(row.amount), 0);
   const cashExpenses = expenseRows.filter((row) => row.paymentMethod === "CASH").reduce((sum, row) => sum + Number(row.amount), 0);
-  const profit = summariseProfit(lineRows).profit;
+  const profit = Math.round((summariseProfit(lineRows).profit - extras.returnedProfit) * 100) / 100;
   const top = new Map<string, { units: number; sales: number }>();
   for (const line of lineRows) {
     const value = top.get(line.productName) || { units: 0, sales: 0 };
@@ -346,10 +358,10 @@ export async function posSessionSummary(sessionId: number) {
     hourly.set(hour, (hourly.get(hour) || 0) + Number(order.total));
   }
   const openingCash = Number(session.openingCash);
-  const expectedCash = session.expectedCash === null ? expectedSessionCash({ openingCash, cashSales, cashExpenses }) : Number(session.expectedCash);
+  const expectedCash = session.expectedCash === null ? expectedSessionCash({ openingCash, cashSales, cashExpenses, cashReturns: extras.cashReturns, pastCash: extras.pastCash }) : Number(session.expectedCash);
   return {
     session: { id: session.id, sessionNumber: session.sessionNumber, branchId: session.branchId, branchName: session.branchName, tillName: session.tillName, cashierName: `${session.cashierFirst} ${session.cashierLast}`.trim(), openedAt: new Date(Number(session.openedAtUnix) * 1000).toISOString(), closedAt: session.closedAtUnix ? new Date(Number(session.closedAtUnix) * 1000).toISOString() : null, closingNotes: session.closingNotes },
-    sales: orderRows.reduce((sum, row) => sum + Number(row.total), 0), profit, cashSales, mpesaSales, manualSales, refunds,
+    sales: orderRows.reduce((sum, row) => sum + Number(row.total), 0), profit: profit as number | null, cashSales, mpesaSales, manualSales, refunds, returns: extras.returns, pastCash: extras.pastCash,
     discounts: orderRows.reduce((sum, row) => sum + Number(row.discount), 0), expenses, cashExpenses,
     openingFloat: Number(session.openingFloat), openingCash, expectedCash,
     actualCash: session.actualCash === null ? null : Number(session.actualCash), cashDifference: session.cashDifference === null ? null : Number(session.cashDifference),
@@ -372,7 +384,7 @@ async function sendPosSessionCloseReport(sessionId: number) {
   const data: PosSessionReportData = {
     sessionNumber: summary.session.sessionNumber, branchName: summary.session.branchName, tillName: summary.session.tillName, cashierName: summary.session.cashierName,
     openedAt: summary.session.openedAt, closedAt: summary.session.closedAt, openingFloat: summary.openingFloat, openingCash: summary.openingCash,
-    sales: summary.sales, profit: summary.profit, cashSales: summary.cashSales, mpesaSales: summary.mpesaSales, manualSales: summary.manualSales,
+    sales: summary.sales, profit: summary.profit ?? 0, returns: summary.returns, pastCash: summary.pastCash, cashSales: summary.cashSales, mpesaSales: summary.mpesaSales, manualSales: summary.manualSales,
     discounts: summary.discounts, expenses: summary.expenses, cashExpenses: summary.cashExpenses, expectedCash: summary.expectedCash, actualCash: summary.actualCash, cashDifference: summary.cashDifference,
     transactionCount: summary.transactionCount, stockReceivedUnits: summary.stockReceivedUnits, closingNotes: summary.session.closingNotes,
     topProducts: summary.topProducts, hourlySales: summary.hourlySales,
@@ -381,7 +393,7 @@ async function sendPosSessionCloseReport(sessionId: number) {
   const email = owners.length ? await sendEmail({
     to: owners.map((owner) => owner.email), channel: "orders",
     subject: `${summary.session.branchName} POS session closed · ${summary.session.sessionNumber}`,
-    message: `${summary.session.cashierName} closed ${summary.session.tillName} at ${nairobiDateTime(summary.session.closedAt)} Kenya time.\n\nSales: KES ${summary.sales.toLocaleString("en-KE")}\nExpected cash: KES ${summary.expectedCash.toLocaleString("en-KE")}\nActual cash: KES ${summary.actualCash.toLocaleString("en-KE")}\nCash difference: KES ${summary.cashDifference.toLocaleString("en-KE")}\n\nThe complete PDF report with graphs is attached.`,
+    message: `${summary.session.cashierName} closed ${summary.session.tillName} at ${nairobiDateTime(summary.session.closedAt)} Kenya time.\n\nSales: KES ${summary.sales.toLocaleString("en-KE")}${summary.returns ? `\nReturns paid in cash: KES ${summary.returns.toLocaleString("en-KE")}` : ""}${summary.pastCash ? `\nCash from past sales put in the drawer: KES ${summary.pastCash.toLocaleString("en-KE")}` : ""}\nExpected cash: KES ${summary.expectedCash.toLocaleString("en-KE")}\nActual cash: KES ${summary.actualCash.toLocaleString("en-KE")}\nCash difference: KES ${summary.cashDifference.toLocaleString("en-KE")}\n\nThe complete PDF report with graphs is attached.`,
     attachments: [{ filename: `${safeFilename(summary.session.sessionNumber)}.pdf`, content: pdf, contentType: "application/pdf" }],
   }) : { sent: false as const, reason: "no-owners" as const };
   let smsSent = 0;
@@ -398,8 +410,9 @@ async function sendPosSessionCloseReport(sessionId: number) {
 }
 
 export async function handlePosReports(request: Request) {
-  const auth = await requireTeamPermission(request, "POS_USE");
+  const auth = await requireTeamPermission(request, "SALES_REPORTS_VIEW");
   if (isAuthResponse(auth)) return auth.response;
+  if (auth.session.role === "STAFF" && !auth.session.homeBranchId) return json({ error: "This staff account is not assigned to a shop." }, { status: 409 });
   const url = new URL(request.url);
   const now = new Date();
   const kenyaDate = (date: Date) => {
@@ -415,7 +428,7 @@ export async function handlePosReports(request: Request) {
   const branchId = Number(url.searchParams.get("branchId") || 0);
   const cashierId = Number(url.searchParams.get("cashierId") || 0);
   const productId = Number(url.searchParams.get("productId") || 0);
-  const conditions = [gte(orders.transactedAt, from), lte(orders.transactedAt, to), eq(orders.paymentStatus, "PAID"), sql`${orders.posSessionId} is not null`];
+  const conditions = [gte(orders.transactedAt, from), lte(orders.transactedAt, to), eq(orders.paymentStatus, "PAID"), sql`(${orders.posSessionId} is not null or ${orders.cashierId} is not null)`];
   if (auth.session.role === "STAFF") conditions.push(eq(orders.suggestedBranchId, auth.session.homeBranchId!));
   else if (branchId > 0) conditions.push(eq(orders.suggestedBranchId, branchId));
   if (cashierId > 0) conditions.push(eq(orders.cashierId, cashierId));
@@ -444,10 +457,16 @@ export async function handlePosReports(request: Request) {
   for (const row of lineRows) { const value = productsMap.get(row.productName) || { units: 0, sales: 0 }; value.units += row.quantity; value.sales += Number(row.lineTotal); productsMap.set(row.productName, value); }
   const cashiers = new Map<string, { cashierId: number | null; sales: number; orders: number }>();
   for (const row of saleRows) { const name = `${row.cashierFirst || "Unknown"} ${row.cashierLast || "cashier"}`.trim(); const value = cashiers.get(name) || { cashierId: row.cashierId, sales: 0, orders: 0 }; value.sales += Number(row.total); value.orders += 1; cashiers.set(name, value); }
+  // What was given back in this period, whenever the sale was made.
+  const returned = await db.select({ amount: saleReturnItems.amount, quantity: saleReturnItems.quantity, unitCost: saleReturnItems.unitCost, restocked: saleReturnItems.restocked, returnId: saleReturns.id, goods: saleReturns.goodsAmount, total: saleReturns.totalAmount }).from(saleReturnItems).innerJoin(saleReturns, eq(saleReturns.id, saleReturnItems.returnId)).innerJoin(orders, eq(orders.id, saleReturns.orderId))
+    .where(and(gte(saleReturns.createdAt, from), lte(saleReturns.createdAt, to), sql`${orders.cashierId} is not null`, ...(auth.session.role === "STAFF" ? [eq(saleReturns.branchId, auth.session.homeBranchId!)] : branchId > 0 ? [eq(saleReturns.branchId, branchId)] : []), ...(cashierId > 0 ? [eq(orders.cashierId, cashierId)] : []), ...(productId > 0 ? [eq(saleReturnItems.productId, productId)] : [])));
+  const returnedTotal = productId > 0 ? returned.reduce((sum, row) => sum + Number(row.amount), 0) : [...new Map(returned.map((row) => [row.returnId, Number(row.total)])).values()].reduce((sum, value) => sum + value, 0);
+  const returnedProfit = returned.reduce((sum, row) => sum + (row.unitCost === null ? 0 : Number(row.amount) - (row.restocked ? Number(row.unitCost) * row.quantity : 0)), 0);
+  const seesProfit = canSeeProfit(auth.session.role, auth.session.permissions);
   const profit = summariseProfit(lineRows);
   return json({
     filters: { from: from.toISOString(), to: to.toISOString(), branchId: branchId || null, cashierId: cashierId || null, productId: productId || null },
-    summary: { sales: saleRows.reduce((sum, row) => sum + Number(row.total), 0), orders: saleRows.length, discounts: saleRows.reduce((sum, row) => sum + Number(row.discount), 0), refunds: paymentRows.filter((row) => row.status === "REFUNDED").reduce((sum, row) => sum + Number(row.amount), 0), profit: auth.session.role === "SUPER_ADMIN" ? profit.profit : null, unpricedSales: auth.session.role === "SUPER_ADMIN" ? profit.unpricedSales : null },
+    summary: { sales: saleRows.reduce((sum, row) => sum + Number(row.total), 0), orders: saleRows.length, discounts: saleRows.reduce((sum, row) => sum + Number(row.discount), 0), refunds: paymentRows.filter((row) => row.status === "REFUNDED").reduce((sum, row) => sum + Number(row.amount), 0) + returnedTotal, profit: seesProfit ? Math.round((profit.profit - returnedProfit) * 100) / 100 : null, unpricedSales: seesProfit ? profit.unpricedSales : null },
     dailySales: [...daily].map(([date, value]) => ({ date, ...value })).sort((a, b) => a.date.localeCompare(b.date)),
     paymentMethods: [...methods].map(([method, amount]) => ({ method, amount })).sort((a, b) => b.amount - a.amount),
     cashierPerformance: [...cashiers].map(([cashier, value]) => ({ cashier, ...value })).sort((a, b) => b.sales - a.sales),
