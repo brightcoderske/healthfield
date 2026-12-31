@@ -26,6 +26,18 @@ final class ShopViewController: UIViewController {
     private var requested: URL?
     let documents = DocumentOpener()
 
+    /// What the app cannot do without, also when the website's own rules for it (app/app-experience.css) are missing:
+    /// one bottom menu instead of two, and no zooming in on a field, which cuts off the page.
+    private static let appStyle = """
+        try {
+          const rules = new CSSStyleSheet();
+          rules.replaceSync('.approved-nav { display: none !important }'
+            + '.approved-app { padding-bottom: 12px !important }'
+            + ':is(input:not([type=checkbox], [type=radio], [type=file], .two-factor-code-input), select, textarea) { font-size: 16px !important }');
+          document.adoptedStyleSheets = [...document.adoptedStyleSheets, rules];
+        } catch {}
+        """
+
     /// Shared with the pages that open in a sheet, which have no `app` to talk to.
     static func configuration(app: WKScriptMessageHandlerWithReply? = nil) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
@@ -33,7 +45,7 @@ final class ShopViewController: UIViewController {
         configuration.allowsInlineMediaPlayback = true
         // The website's own bottom menu is hidden before anything is drawn (app/app-experience.css).
         configuration.userContentController.addUserScript(WKUserScript(
-            source: "document.documentElement.dataset.app = 'ios';", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            source: "document.documentElement.dataset.app = 'ios';" + appStyle, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         if let app { configuration.userContentController.addScriptMessageHandler(app, contentWorld: .page, name: "healthfield") }
         return configuration
     }

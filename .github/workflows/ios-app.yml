@@ -36,6 +36,42 @@ jobs:
           path: website.tar.gz
           retention-days: 1
 
+  # The app itself, to try by hand in an online simulator such as appetize.io: Healthfield-simulator.zip on the
+  # branch ios-copy. It is ready before the tests are, so it says nothing about whether they pass.
+  copy:
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the app
+        working-directory: ios-app
+        run: |
+          set -euo pipefail
+          curl -sfL https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          mkdir -p build "$RUNNER_TEMP/copy"
+          xcodebuild build -project Healthfield.xcodeproj -scheme Healthfield -destination "generic/platform=iOS Simulator" \
+            -derivedDataPath build/derived CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > build/build.log 2>&1 || { grep -E "error:" build/build.log | sort -u; exit 1; }
+          cd build/derived/Build/Products/Debug-iphonesimulator
+          zip -qry "$RUNNER_TEMP/copy/Healthfield-simulator.zip" Healthfield.app
+      - name: Replace the ios-copy branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/copy"
+          echo "$GITHUB_SHA" > commit.txt
+          git init -q -b ios-copy
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "iPhone app to try in an online simulator"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ios-copy
+
   # The screens are tested in four simulators at once. Every test makes what it needs, so none waits for another.
   simulator:
     needs: website
@@ -130,8 +166,6 @@ jobs:
         run: |
           mkdir -p ios-app/build/screenshots ios-app/build/logs
           xcrun simctl spawn booted log show --last 25m --style compact --predicate 'process == "Healthfield" AND eventMessage CONTAINS "Healthfield notifications"' > ios-app/build/phone.log || true
-          # The app itself, to try by hand in an online simulator such as appetize.io.
-          if [ "${{ matrix.part }}" = shopping ]; then (cd ios-app/build/derived/Build/Products/Debug-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/ios-app/build/logs/Healthfield-simulator.zip" Healthfield.app); fi
           # What failed is written next to the job, so it can be read before the other jobs end.
           grep -hE "ShopTests.*: error:|SiteTests.*: error:" ios-app/build/test.log | sed -E 's/^.*Tests\.swift:([0-9]+): error: /::error::line \1 /' | sort -u | head -8 || true
           for log in ios-app/build/*.log; do cp "$log" "ios-app/build/logs/${{ matrix.part }}-$(basename "$log")"; done
