@@ -57,9 +57,17 @@ const controls = {
   },
   async face({ value }) { await face(["-p", `com.apple.BiometricKit_Sim.pearl.${value === "0" ? "nomatch" : "match"}`]); },
   async push({ path }) {
-    const sent = run("xcrun", ["simctl", "push", "booted", app, "-"]);
-    sent.child.stdin.end(JSON.stringify({ aps: { alert: { title: "Out for delivery", body: "HF-TEST-2 is on its way to you." }, sound: "default" }, path }));
-    await sent;
+    const note = JSON.stringify({ aps: { alert: { title: "Out for delivery", body: "HF-TEST-2 is on its way to you." }, sound: "default" }, path });
+    // On a busy Mac this command sometimes never ends.
+    for (let left = 3; ; left--) {
+      const sent = run("xcrun", ["simctl", "push", "booted", app, "-"], { timeout: 25_000, killSignal: "SIGKILL" });
+      sent.child.stdin.on("error", () => {});
+      sent.child.stdin.end(note);
+      try { return void await sent; } catch (error) {
+        console.error("Sending the notification failed:", error.killed ? "no answer in 25 seconds" : error.message);
+        if (left === 1) throw error;
+      }
+    }
   },
 };
 

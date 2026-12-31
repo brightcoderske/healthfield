@@ -4,7 +4,21 @@ name: iPhone app
 
 on:
   push:
-    paths: ["ios-app/**", ".github/workflows/ios-app.yml"]
+    paths:
+      - "ios-app/**"
+      - ".github/workflows/ios-app.yml"
+      # What the app relies on in the website.
+      - "app/iphone-app.ts"
+      - "app/phone-notifications.ts"
+      - "app/meta-pixel.tsx"
+      - "app/app-nav.tsx"
+      - "app/app-shell.tsx"
+      - "app/app-experience.css"
+      - "app/account/**"
+      - "app/.well-known/**"
+      - "api-service/src/apns.ts"
+      - "api-service/src/push.ts"
+      - "api-service/src/auth.ts"
   workflow_dispatch:
 
 permissions:

@@ -68,14 +68,21 @@ final class ShopTests: XCTestCase {
         (screen ?? app).coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
+    /// A page that is still settling can lose the first tap, and typing without the cursor in the field stops the test.
+    private func type(_ words: String, into field: XCUIElement) {
+        see(field)
+        for _ in 0..<5 {
+            field.tap()
+            let focused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: field)
+            if XCTWaiter().wait(for: [focused], timeout: 5) == .completed { break }
+        }
+        field.typeText(words)
+    }
+
     private func signIn(_ email: String) {
         menu("Account").tap()
-        let address = see(web.textFields.firstMatch)
-        address.tap()
-        address.typeText(email)
-        let password = web.secureTextFields.firstMatch
-        password.tap()
-        password.typeText("simulator-only-1\n")
+        type(email, into: web.textFields.firstMatch)
+        type("simulator-only-1\n", into: web.secureTextFields.firstMatch)
         // iPhone's own offer to save the password.
         let notNow = app.buttons["Not Now"].exists ? app.buttons["Not Now"] : phone.buttons["Not Now"]
         if notNow.waitForExistence(timeout: 4) { notNow.tap() }
@@ -245,7 +252,12 @@ final class ShopTests: XCTestCase {
         // The phone draws the document in a process of its own, which has to start first.
         sleep(15)
         picture("13-prescription-viewer")
-        done.tap()
+        // The viewer hides its buttons after a few seconds; a tap on the picture brings them back.
+        for _ in 0..<3 where !done.exists {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            _ = done.waitForExistence(timeout: 5)
+        }
+        see(done).tap()
         see(text("Prescription request"))
     }
 
