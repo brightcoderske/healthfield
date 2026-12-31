@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification, WebPushError } from "web-push";
 import { z } from "zod";
 import { pushDevices, pushKeys } from "../../db/schema";
@@ -76,6 +76,12 @@ export async function handlePush(request: Request, route: "key" | "devices") {
   // Whoever signed in last on a phone owns it, so a shared phone never shows the previous person's orders.
   const owner = { userId: auth.session.userId, sessionHash: sessionTokenHash(request.headers.get("authorization")!.slice(7)), p256dh, auth: deviceAuth };
   await db.insert(pushDevices).values({ endpointHash: hash(endpoint), endpoint, ...owner }).onDuplicateKeyUpdate({ set: owner });
+  // Signed out while this was being saved: the phone must not keep showing that person's orders.
+  const still = await requireSession(request, ["CUSTOMER"]);
+  if ("response" in still) {
+    await db.delete(pushDevices).where(and(eq(pushDevices.endpointHash, hash(endpoint)), eq(pushDevices.sessionHash, owner.sessionHash)));
+    return still.response;
+  }
   const devices = await db.select({ id: pushDevices.id }).from(pushDevices).where(eq(pushDevices.userId, owner.userId)).orderBy(desc(pushDevices.id));
   const extra = devices.slice(MAX_DEVICES).map((device) => device.id);
   if (extra.length) await db.delete(pushDevices).where(inArray(pushDevices.id, extra));

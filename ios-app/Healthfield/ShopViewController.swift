@@ -124,8 +124,12 @@ final class ShopViewController: UIViewController {
         connection.start(queue: .main)
 
         if requested == nil { playSplash() }
-        load(requested ?? Site.home)
-        requested = nil
+        Trackers.block(in: web.configuration.userContentController) { [weak self] in
+            // A tapped notification or link may have opened a page already.
+            guard let self, self.web.url == nil, !self.web.isLoading else { return }
+            self.load(self.requested ?? Site.home)
+            self.requested = nil
+        }
     }
 
     private func playSplash() {

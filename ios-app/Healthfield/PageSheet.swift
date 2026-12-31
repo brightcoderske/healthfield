@@ -38,7 +38,10 @@ final class PageSheet: UIViewController, WKNavigationDelegate {
         titleObserver = web.observe(\.title) { [weak self] web, _ in
             self?.title = web.title?.components(separatedBy: " | ").first
         }
-        web.load(URLRequest(url: url))
+        Trackers.block(in: web.configuration.userContentController) { [weak self] in
+            guard let self else { return }
+            self.web.load(URLRequest(url: self.url))
+        }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {

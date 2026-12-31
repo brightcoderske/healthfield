@@ -62,9 +62,10 @@ final class ShopTests: XCTestCase {
     }
 
     /// Taps where something is now. An ordinary tap looks for it again afterwards, and by then it may have changed.
-    private func tapOnce(_ element: XCUIElement) {
+    /// A notification has to be tapped as part of the phone: when the app is tapped, the tests swipe notifications away.
+    private func tapOnce(_ element: XCUIElement, on screen: XCUIApplication? = nil) {
         let frame = see(element).frame
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+        (screen ?? app).coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
     private func signIn(_ email: String) {
@@ -164,7 +165,11 @@ final class ShopTests: XCTestCase {
         start()
         signInIfNeeded()
         see(text("HF-TEST-2")).tap()
-        see(text("Mark as received")).tap()
+        // The button is there a moment before the page listens to it.
+        for _ in 0..<4 {
+            see(text("Mark as received")).tap()
+            if app.alerts.firstMatch.waitForExistence(timeout: 8) { break }
+        }
         // The website's own question, in the phone's own box.
         let box = see(app.alerts.firstMatch)
         XCTAssertTrue(box.staticTexts["Confirm that this order has been delivered to you?"].exists)
@@ -199,7 +204,7 @@ final class ShopTests: XCTestCase {
             control("push?path=/account/orders/1")
             guard banner.waitForExistence(timeout: 15) else { continue }
             let shot = XCUIScreen.main.screenshot()
-            tapOnce(banner)
+            tapOnce(banner, on: phone)
             control("screenshot?name=10-notification", body: shot.pngRepresentation)
             _ = text("HF-TEST-1").waitForExistence(timeout: 10)
         }
@@ -236,8 +241,9 @@ final class ShopTests: XCTestCase {
         see(text("View prescription")).tap()
         // The phone's own viewer, with its own Done and Share.
         let done = app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Done', 'Close', 'close'}")).firstMatch
-        see(done)
-        sleep(1)
+        see(done, 90)
+        // The phone draws the document in a process of its own, which has to start first.
+        sleep(15)
         picture("13-prescription-viewer")
         done.tap()
         see(text("Prescription request"))
@@ -374,6 +380,13 @@ final class ShopTests: XCTestCase {
 
     func test12StaffAreSentToTheWebsite() {
         start()
+        menu("Account").tap()
+        for _ in 0..<30 where !web.secureTextFields.firstMatch.exists {
+            guard web.buttons["Sign out"].waitForExistence(timeout: 1) else { continue }
+            web.buttons["Sign out"].tap()
+            see(text("Panadol"))
+            menu("Account").tap()
+        }
         signIn("staff@example.test")
         see(app.alerts["This app is for customers"])
         picture("24-staff")

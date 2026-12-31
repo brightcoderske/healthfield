@@ -1,3 +1,4 @@
+import WebKit
 import XCTest
 @testable import Healthfield
 
@@ -54,5 +55,22 @@ final class SiteTests: XCTestCase {
         XCTAssertEqual(Visitor.count(#"{"12":2}"#), 2)
         XCTAssertEqual(Visitor.count(#"{"p":{},"o":{}}"#), 0)
         XCTAssertEqual(Visitor.count("nonsense"), 0)
+    }
+
+    /// Loads Facebook's own script on a page of the website, with and without the rules.
+    @MainActor
+    func testTrackersAreNotLoaded() async throws {
+        func load(blocked: Bool) async throws -> String {
+            let web = WKWebView()
+            if blocked { await withCheckedContinuation { done in Trackers.block(in: web.configuration.userContentController) { done.resume() } } }
+            web.loadHTMLString("<script src='https://connect.facebook.net/en_US/fbevents.js' onload=\"document.title='loaded'\" onerror=\"document.title='stopped'\"></script>",
+                               baseURL: URL(string: "https://www.healthfieldpharmacy.co.ke/"))
+            for _ in 0..<60 where (web.title ?? "").isEmpty { try await Task.sleep(nanoseconds: 500_000_000) }
+            return web.title ?? ""
+        }
+        let free = try await load(blocked: false)
+        try XCTSkipUnless(free == "loaded", "Facebook cannot be reached from here, so this shows nothing")
+        let stopped = try await load(blocked: true)
+        XCTAssertEqual(stopped, "stopped")
     }
 }
