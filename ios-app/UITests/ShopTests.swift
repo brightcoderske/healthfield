@@ -8,12 +8,12 @@ final class ShopTests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
-        app.launchArguments = ["-site", "https://localhost:3443"]
+        app.launchArguments = ["-site", "https://localhost:3443", "-testToken", "made-up-token-for-the-simulator!"]
         control("mode?value=up")
     }
 
     override func tearDown() {
-        if let run = testRun, !run.hasSucceeded {
+        if let run = testRun, run.failureCount + run.unexpectedExceptionCount > 0 {
             picture("failed-\(name.filter { $0.isLetter || $0.isNumber })")
             print(app.debugDescription.prefix(12000))
         }
@@ -38,6 +38,8 @@ final class ShopTests: XCTestCase {
     }
 
     private func picture(_ name: String) {
+        // The screen is drawn a moment after the words are there to be read.
+        usleep(700_000)
         control("screenshot?name=\(name)", body: XCUIScreen.main.screenshot().pngRepresentation)
     }
 
@@ -117,7 +119,7 @@ final class ShopTests: XCTestCase {
         XCTAssertEqual(menu("Cart").label, "Cart (1)")
         picture("04-cart")
         // Swiping from the left edge goes back.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.4)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.4)))
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.65)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.65)), withVelocity: .fast, thenHoldForDuration: 0)
         see(text("Add Vitamin C"))
         XCTAssertTrue(menu("Home").isSelected)
     }
@@ -185,7 +187,7 @@ final class ShopTests: XCTestCase {
         signInIfNeeded()
         see(text("Upload another")).tap()
         see(text("Select prescription"))
-        see(text("Choose File")).tap()
+        see(web.buttons["Select prescription"]).tap()
         see(app.buttons["Take Photo"].exists ? app.buttons["Take Photo"] : app.descendants(matching: .any)["Photo Library"], 10)
         picture("11-choose-a-photo")
         app.descendants(matching: .any)["Photo Library"].firstMatch.tap()
@@ -213,7 +215,8 @@ final class ShopTests: XCTestCase {
         start()
         signInIfNeeded()
         see(text("Lock with Face ID"))
-        web.buttons["Turn on"].firstMatch.tap()
+        // The card below the one for notifications.
+        web.buttons.matching(NSPredicate(format: "label == 'Turn on'")).allElementsBoundByIndex.last?.tap()
         allowFaceIDIfAsked()
         sleep(1)
         control("face?value=1")
@@ -313,7 +316,7 @@ final class ShopTests: XCTestCase {
         menu("Account").tap()
         see(web.secureTextFields.firstMatch)
         picture("21-sign-in")
-        web.links.matching(NSPredicate(format: "label CONTAINS[c] 'register' OR label CONTAINS[c] 'create'")).firstMatch.tap()
+        web.links.matching(NSPredicate(format: "label CONTAINS[c] 'sign up'")).firstMatch.tap()
         let name = see(web.textFields.firstMatch)
         name.tap()
         name.typeText("Wanjiku")

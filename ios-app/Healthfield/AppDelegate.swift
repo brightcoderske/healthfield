@@ -13,6 +13,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        #if DEBUG
+        NSLog("Healthfield notifications: Apple gave no token: %@", String(describing: error))
+        // Some simulators cannot reach Apple. The tests then carry on with a made-up token: -testToken
+        if let made = UserDefaults.standard.string(forKey: "testToken") { return PhoneNotifications.shared.received(token: Data(made.utf8)) }
+        #endif
         PhoneNotifications.shared.received(token: nil)
     }
 }
@@ -42,10 +47,10 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let url = contexts.first?.url { shop.open(url) }
     }
 
-    func windowScene(_ scene: UIWindowScene, performActionFor item: UIApplicationShortcutItem) async -> Bool {
-        guard let url = Site.page(item.type) else { return false }
-        shop.open(url)
-        return true
+    func windowScene(_ scene: UIWindowScene, performActionFor item: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
+        let url = Site.page(item.type)
+        if let url { shop.open(url) }
+        completionHandler(url != nil)
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) { shop.didLeave() }

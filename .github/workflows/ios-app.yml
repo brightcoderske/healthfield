@@ -39,6 +39,7 @@ jobs:
   # The screens are tested in three simulators at once. Every test makes what it needs, so none waits for another.
   simulator:
     needs: website
+    name: simulator (${{ matrix.part }})
     runs-on: macos-26
     timeout-minutes: 40
     strategy:
@@ -94,7 +95,7 @@ jobs:
           # Signed with "-": by nobody. It is enough for a simulator, and keeps what the app is allowed to do.
           xcodebuild build-for-testing -project Healthfield.xcodeproj -scheme Healthfield \
             -destination "platform=iOS Simulator,name=$SIMULATOR,OS=26.5" -derivedDataPath build/derived \
-            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > build/build.log 2>&1 || { grep -E "error:" build/build.log | sort -u; exit 1; }
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO ONLY_ACTIVE_ARCH=NO > build/build.log 2>&1 || { grep -E "error:" build/build.log | sort -u; exit 1; }
           grep -E "ios-app/.*(warning|error):|\*\*" build/build.log | sort -u
           wait $ready || { tail -n 30 build/website.log; exit 1; }
 
@@ -122,6 +123,9 @@ jobs:
         if: always()
         run: |
           mkdir -p ios-app/build/screenshots ios-app/build/logs
+          xcrun simctl spawn booted log show --last 25m --style compact --predicate 'process == "Healthfield" AND eventMessage CONTAINS "Healthfield notifications"' > ios-app/build/phone.log || true
+          # The app itself, to try by hand in an online simulator such as appetize.io.
+          if [ "${{ matrix.part }}" = shopping ]; then (cd ios-app/build/derived/Build/Products/Debug-iphonesimulator && zip -qry "$GITHUB_WORKSPACE/ios-app/build/logs/Healthfield-simulator.zip" Healthfield.app); fi
           for log in ios-app/build/*.log; do cp "$log" "ios-app/build/logs/${{ matrix.part }}-$(basename "$log")"; done
 
       - uses: actions/upload-artifact@v7
