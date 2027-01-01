@@ -63,7 +63,7 @@ const openDrawers = (db: Database | Transaction, session: Session, order: { sugg
 const mayOpen = (session: Session, branchId: number | null) => session.role !== "STAFF" || (session.homeBranchId !== null && session.homeBranchId === branchId);
 
 export async function handleSaleDetail(request: Request, id: number) {
-  const auth = await requireAnyTeamPermission(request, ["SALES_RETURN", "SALES_REVERSE"]);
+  const auth = await requireAnyTeamPermission(request, ["SALES_LIVE_VIEW", "SALES_RETURN", "SALES_REVERSE"]);
   if ("response" in auth) return auth.response;
   const db = getDb();
   const found = await loadSale(db, id);
@@ -74,8 +74,10 @@ export async function handleSaleDetail(request: Request, id: number) {
     rows<{ shop: string | null; cashier: string | null; sold: number; entered: number | null; reason: string | null }>(`select b.name shop, concat_ws(' ', u.first_name, u.last_name) cashier, unix_timestamp(${SALE_DATE}) sold, unix_timestamp(p.entered_at) entered, p.reason from orders o left join branches b on b.id = o.suggested_branch_id left join users u on u.id = o.cashier_id left join pos_backdated_sales p on p.order_id = o.id where o.id = ?`, [id]),
     rows<{ id: number; who: string; at: number }>("select r.id, concat_ws(' ', u.first_name, u.last_name) who, unix_timestamp(r.created_at) at from sale_returns r join users u on u.id = r.processed_by where r.order_id = ?", [id]),
   ]);
+  // Watching the sales is not a reason to see a customer's number.
+  const seesPhone = (["SALES_RETURN", "SALES_REVERSE", "CUSTOMER_HISTORY_VIEW"] as const).some((permission) => sessionHasPermission(auth.session, permission));
   return json({
-    id: order.id, number: order.orderNumber, customer: order.customerName, phone: order.phone, method: order.paymentMethod, reference: order.paymentReference, status: order.status, paid: order.paymentStatus === "PAID",
+    id: order.id, number: order.orderNumber, customer: order.customerName, phone: seesPhone ? order.phone : "", method: order.paymentMethod, reference: order.paymentReference, status: order.status, paid: order.paymentStatus === "PAID",
     shop: place.shop, cashier: place.cashier || null, sold: new Date(Number(place.sold) * 1000).toISOString(), entered: place.entered ? new Date(Number(place.entered) * 1000).toISOString() : null, enteredBecause: place.reason, discount: Number(order.discount),
     sale: { ...sale, lines: sale.lines.map((line) => ({ ...line, name: lines.find((entry) => entry.id === line.id)!.name })) },
     returns: found.returns.map((row) => { const by = people.find((entry) => entry.id === row.id); return { id: row.id, number: row.returnNumber, kind: row.kind, reason: row.reason, method: row.refundMethod, reference: row.refundReference, total: Number(row.totalAmount), who: by?.who ?? "", at: new Date(Number(by?.at ?? 0) * 1000).toISOString(), lines: found.returnedLines.filter((line) => line.returnId === row.id).map((line) => ({ name: line.name, quantity: line.quantity, restocked: line.restocked })) }; }),

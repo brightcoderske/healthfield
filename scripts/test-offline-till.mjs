@@ -43,7 +43,7 @@ await server.query(`CREATE DATABASE \`${name}\` CHARACTER SET utf8mb4 COLLATE ut
 const db = mysql.createPool({ uri: url.href, connectionLimit: 3 });
 const q = async (sql, values) => (await db.query(sql, values))[0];
 const one = async (sql, values) => (await q(sql, values))[0];
-let site, chrome, proxy;
+let site, chrome, proxy, log = "";
 
 const env = {};
 for (const key of ["PATH", "Path", "SystemRoot", "TEMP", "TMP", "TMPDIR", "HOME", "USERPROFILE"]) if (process.env[key]) env[key] = process.env[key];
@@ -130,7 +130,7 @@ async function until(what, check, seconds = 20) {
   for (const end = Date.now() + seconds * 1000; ;) {
     const value = await Promise.resolve().then(check).catch(() => null);
     if (value) return value;
-    if (Date.now() > end) { await picture("failed"); throw new Error(`Waited ${seconds}s for: ${what}\n--- on the screen ---\n${await text().catch(() => "?")}`); }
+    if (Date.now() > end) { await picture("failed"); throw new Error(`Waited ${seconds}s for: ${what}\n--- the website said ---\n${log.slice(-3000)}\n--- on the screen ---\n${await text().catch(() => "?")}`); }
     await sleep(100);
   }
 }
@@ -170,10 +170,11 @@ async function signIn(email) {
   const status = await page(async (email, password) => (await fetch("/api/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) })).status, email, PASSWORD);
   assert.equal(status, 200, "signing in");
 }
-async function sell(products, { code, prescription } = {}) {
+async function sell(products, { code, prescription, customer } = {}) {
   for (const product of products) await add(product);
-  if (code) await press("M-PESA code"); else await press("Cash");
   await press("Pay Now");
+  if (code) await press("M-PESA code", "form"); else await press("Cash", "form");
+  if (customer) { await type('[class*="sheetBody"]>[class*="sheetFields"] label:first-child input', customer[0]); await type('form[class*="sheet"] input[type="tel"]', customer[1]); }
   if (code) await type('input[placeholder^="e.g. TLV"]', code); else await press("Exact");
   if (prescription) await page(() => document.querySelector('input[type="checkbox"]').click());
   await press("Complete sale");
@@ -202,7 +203,7 @@ try {
   const PANADOL = "Panadol Extra Tablets", VITAMIN = "Vitamin C 1000mg", DETTOL = "Dettol Antiseptic Liquid", NIVEA = "Nivea Natural Glow";
 
   site = spawn(process.execPath, ["server.cjs"], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
-  let log = ""; for (const stream of [site.stdout, site.stderr]) stream.on("data", (part) => { log += part; });
+  for (const stream of [site.stdout, site.stderr]) stream.on("data", (part) => { log += part; });
   await Promise.all([openChrome(), until("the website", async () => { if (site.exitCode !== null) throw new Error(log); return (await fetch(`http://127.0.0.1:${SITE_PORT}/api/pos/ping`)).ok; }, 60)]);
 
   if (OFFICE) await officeChecks({ q, one, page, press, type, sees, until, goto, signIn, sell, check, picture, stock, product, people: { amina, brian } });

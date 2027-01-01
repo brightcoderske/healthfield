@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Figures } from "@/lib/sales-report";
 import { ask, method, money, when } from "./ask";
 import { COLOURS, Columns } from "./chart";
+import { SaleDetails } from "./sales-returns";
 import styles from "./sales-office.module.css";
 
 type Live = {
@@ -14,7 +15,8 @@ type Live = {
 };
 const EVERY_SECONDS = 15;
 
-export function LiveSales() {
+export function LiveSales({ sessionId, onChanged }: { sessionId?: number; onChanged?: () => void }) {
+  const [open, setOpen] = useState(0);
   const [live, setLive] = useState<Live | null>(null);
   const [branch, setBranch] = useState("");
   const [error, setError] = useState("");
@@ -32,6 +34,7 @@ export function LiveSales() {
     document.addEventListener("visibilitychange", shown);
     return () => { stopped = true; window.clearTimeout(timer); document.removeEventListener("visibilitychange", shown); };
   }, [load]);
+  if (open) return <SaleDetails id={open} sessionId={sessionId} back={() => { setOpen(0); void load(); }} onChanged={onChanged}/>;
   if (!live) return <p className={error ? styles.error : styles.quiet} role="status">{error || "Loading today's sales…"}</p>;
   const { total } = live;
   const ahead = total.sales - live.yesterdayByNow;
@@ -54,6 +57,6 @@ export function LiveSales() {
       <section className={styles.card}><h2>How customers paid</h2>{live.methods.length ? <table><tbody>{live.methods.map((entry) => <tr key={entry.method}><td>{method(entry.method)}</td><td>{money(entry.amount)}</td></tr>)}</tbody></table> : <p className={styles.quiet}>No payments yet today.</p>}
         {live.byShop.length > 1 ? <><h2>By shop</h2><table><tbody>{live.byShop.map((entry) => <tr key={entry.shop}><td>{entry.shop}<small>{entry.orders} sales</small></td><td>{money(entry.sales)}</td></tr>)}</tbody></table></> : null}</section>
     </div>
-    <section className={styles.card}><h2>Latest sales</h2>{live.latest.length ? <div className={styles.wide}><table><thead><tr><th>Sale</th><th>Time</th><th>Sold by</th><th>Payment</th><th>Total</th></tr></thead><tbody>{live.latest.map((entry) => <tr key={entry.id}><td>{entry.number}</td><td>{when(entry.sold)}</td><td>{entry.cashier || "Website"}<small>{entry.shop}</small></td><td>{method(entry.method)}</td><td>{money(entry.total)}{entry.returned ? <small>{money(entry.returned)} given back</small> : null}</td></tr>)}</tbody></table></div> : <p className={styles.quiet}>Nothing sold yet today.</p>}</section>
+    <section className={styles.card}><h2>Latest sales</h2>{live.latest.length ? <div className={styles.wide}><table><thead><tr><th>Sale</th><th>Time</th><th>Sold by</th><th>Payment</th><th>Total</th></tr></thead><tbody>{live.latest.map((entry) => <tr key={entry.id} className={styles.opens} onClick={() => setOpen(entry.id)}><td><button type="button" className={styles.link} aria-label={`Open sale ${entry.number}`}>{entry.number}</button></td><td>{when(entry.sold)}</td><td>{entry.cashier || "Website"}<small>{entry.shop}</small></td><td>{method(entry.method)}</td><td>{money(entry.total)}{entry.returned ? <small>{money(entry.returned)} given back</small> : null}</td></tr>)}</tbody></table></div> : <p className={styles.quiet}>Nothing sold yet today.</p>}</section>
   </div>;
 }

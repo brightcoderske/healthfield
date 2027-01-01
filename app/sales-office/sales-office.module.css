@@ -84,3 +84,10 @@
 .warn{background:#fff7e9;color:#704813}
 @media(max-width:640px){.office{padding:14px 10px 90px}.hero{grid-column:1/-1}.filters .actions,.fresh{margin-left:0}.legend{width:100%;margin:0}}
 @media print{.office>header nav,.filters,.compare{display:none}.office{padding:0;background:#fff}.card,.chart,.tiles article{break-inside:avoid}}
+
+.opens{cursor:pointer}
+.opens:hover td{background:#faf5fb}
+.stack .link{min-height:0;padding:0;border:0;background:none;text-decoration:underline;text-align:left}
+.stack .seeAll{margin-top:10px}
+.whole{grid-column:1/-1}
+@media print{.seeAll{display:none!important}}

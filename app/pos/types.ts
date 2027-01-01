@@ -48,5 +48,6 @@ export type PosReport = {
   sessions: Array<{ sessionNumber: string; branchName: string; cashierFirst: string; cashierLast: string; sales: number; expectedCash: number | null; actualCash: number | null; cashDifference: number | null; openedAt: string; closedAt: string | null }>;
   lowStock: Array<{ product: string; branch: string; available: number; reorderLevel: number }>;
   expiringProducts: Array<{ product: string; branch: string; batchNumber: string | null; expiryDate: string; quantityRemaining: number }>;
-  stockReceived: Array<{ receiptNumber: string; supplier: string; branch: string; product: string; quantity: number; buyingPrice: string; batchNumber: string | null; expiryDate: string | null; receivedAt: string }>;
+  /** Deliveries, the latest received first. Missing from an older server. */
+  invoices?: Array<{ id: number; number: string; supplier: string; invoice: string | null; branch: string; total: number; products: number; units: number; receivedAt: string }>;
 };

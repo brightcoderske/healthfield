@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Printer } from "lucide-react";
+import { ArrowRight, ArrowUp, Download, Printer } from "lucide-react";
 import { useEffect, useState } from "react";
 import { bucketLabel, isDay, kenyaDay, PERIODS, periodDays, type Figures, type Period, type ReportGroup } from "@/lib/sales-report";
 import { ask, method, money } from "./ask";
@@ -90,13 +90,22 @@ export function SalesReport({ inTill = false }: { inTill?: boolean }) {
         <p className={styles.note}>Sales are what customers paid (with VAT and delivery) at the tills and on the website, less what was given back. {report.showsProfit ? <>Profit on goods is their price less their buying price, without VAT and delivery. {report.unpricedSales ? <b>{money(report.unpricedSales)} of goods have no buying price, so they are left out of the profit. </b> : null}</> : null}Expenses are the ones recorded at the tills. Rent or salaries count only if someone records them there.</p>
       </section>
       <div className={styles.pair}>
-        <section className={styles.card}><h2>Best-selling products</h2><List rows={report.products.map((row) => [row.product, `${row.units} sold`, row.sales])}/></section>
+        <BestSelling key={`${report.from}-${report.to}-${report.branchId}`} products={report.products}/>
         <section className={styles.card}><h2>Where it was sold</h2><List rows={[["At the tills", "", report.tillSales], ["On the website", "", report.websiteSales]]}/>{report.byShop.length > 1 ? <><h2>By shop</h2><List rows={report.byShop.map((row) => [row.shop, `${row.orders} sales`, row.sales])}/></> : null}<h2>How customers paid</h2><List rows={report.methods.map((row) => [method(row.method), "", row.amount])}/></section>
         <section className={styles.card}><h2>Expenses</h2><List rows={report.expenses.map((row) => [row.category, "", row.amount])}/></section>
         <section className={styles.card}><h2>Also in this period</h2><List rows={[["Discounts given", "", report.discounts], ["VAT charged", "", report.vat], ["Delivery fees", "", report.delivery]]}/></section>
       </div>
     </div>}
   </div>;
+}
+/** The ten best, or with the arrow every product that sold. */
+function BestSelling({ products }: { products: Report["products"] }) {
+  const [all, setAll] = useState(false);
+  return <section className={`${styles.card} ${all ? styles.whole : ""}`}>
+    <h2>{all ? `All ${products.length} products sold` : "Best-selling products"}</h2>
+    <List rows={(all ? products : products.slice(0, 10)).map((row, index) => [all ? `${index + 1}. ${row.product}` : row.product, `${row.units} sold`, row.sales])}/>
+    {products.length > 10 ? <button type="button" className={styles.seeAll} aria-expanded={all} onClick={() => setAll(!all)}>{all ? <>Show the best 10 <ArrowUp/></> : <>See all {products.length} <ArrowRight/></>}</button> : null}
+  </section>;
 }
 function Numbers({ row }: { row: Figures }) {
   return <><td>{money(row.sales)}</td><td>{row.orders}</td><td>{row.returns ? money(row.returns) : "–"}</td><td>{row.expenses ? money(row.expenses) : "–"}</td>{row.grossProfit !== null ? <><td>{money(row.grossProfit)}</td><td>{row.marginPercent === null ? "–" : `${row.marginPercent}%`}</td><td>{money(row.netProfit!)}</td></> : null}</>;

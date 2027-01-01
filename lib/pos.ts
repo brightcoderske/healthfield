@@ -1,5 +1,7 @@
 /** Pure POS arithmetic shared by the cashier screen, API and regression tests. */
 
+import { daysBetween, isDay, kenyaDay } from "./sales-report.ts";
+
 const cents = (value: number) => Math.round(value * 100) / 100;
 
 export function saleTotal(subtotal: number, discount: number) {
@@ -22,6 +24,23 @@ export function splitPaymentBalances(total: number, parts: Array<{ amount: numbe
 }
 
 /** Opening cash is what is physically counted; float is displayed separately. */
+/** POS-AMINA-20270101-7K2QD: whose till session it is, the Kenyan day it was opened, and a code of its own. */
+export function tillSessionName(firstName: string, openedAt: Date, code: string) {
+  const name = firstName.normalize("NFKD").replace(/[^a-z0-9]/gi, "").slice(0, 20).toUpperCase() || "CASHIER";
+  return `POS-${name}-${kenyaDay(openedAt).replaceAll("-", "")}-${code.replace(/[^a-z0-9]/gi, "").slice(0, 5).toUpperCase()}`;
+}
+
+/**
+ * When goods were received, from the day on the form. Today means now; an earlier day is kept as its noon,
+ * because nobody knows the hour. Null when the day is not a real one, lies ahead, or is over two years ago.
+ */
+export function stockReceivedAt(day: string | null | undefined, now = new Date()) {
+  const today = kenyaDay(now);
+  if (!day || day === today) return now;
+  if (!isDay(day) || day > today || daysBetween(day, today) > 731) return null;
+  return new Date(`${day}T12:00:00+03:00`);
+}
+
 export function expectedSessionCash(input: { openingCash: number; cashSales: number; cashExpenses: number; cashReturns?: number; pastCash?: number }) {
   return cents(input.openingCash + input.cashSales + (input.pastCash ?? 0) - input.cashExpenses - (input.cashReturns ?? 0));
 }

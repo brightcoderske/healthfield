@@ -2416,13 +2416,69 @@ export async function handleCustomers(request: Request) {
   return json({ ok: true, id: created.insertId }, { status: 201 });
 }
 
+const strongPassword = z.string().min(8).regex(/[a-z]/).regex(/[A-Z]/).regex(/[0-9]/);
+
+/** Customers that could become staff, by name, phone or email. Asked in the body, to keep them out of address logs. */
+export async function handleStaffCandidates(request: Request) {
+  const auth = await requireSession(request, [...admins]);
+  if ("response" in auth) return auth.response;
+  if (request.method !== "POST") return json({ error: "Method not allowed." }, { status: 405 });
+  const asked = await body(request) as { q?: unknown } | null;
+  const search = typeof asked?.q === "string" ? asked.q.trim().slice(0, 100) : "";
+  if (search.length < 2) return json({ error: "Type at least two letters of the name, or the phone number or email." }, { status: 400 });
+  const text = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
+  const phone = /^[\d\s+-]+$/.test(search) ? search.replace(/\D/g, "").replace(/^(254|0)/, "") : "";
+  const found = await getDb().select({ id: users.id, firstName: users.firstName, lastName: users.lastName, email: users.email, phone: users.phone }).from(users)
+    .where(and(eq(users.role, "CUSTOMER"), eq(users.isActive, true), isNull(users.deletedAt), sql`(concat_ws(' ', ${users.firstName}, ${users.lastName}) like ${text} or ${users.email} like ${text}${phone.length >= 4 ? sql` or ${users.phone} like ${`%${phone}%`}` : sql``})`))
+    .orderBy(asc(users.firstName), asc(users.lastName)).limit(20);
+  return json({ customers: found.map((row) => ({ ...row, email: isPlaceholderEmail(row.email) ? null : row.email })) });
+}
+
+/** Gives a customer's own account a staff role. Their orders stay theirs; they sign in with the same email. */
+async function makeCustomerStaff(session: { userId: number; role: Parameters<typeof canGrantTeamRole>[0] }, asked: unknown) {
+  const parsed = z.object({ customerId: z.coerce.number().int().positive(), role: z.enum(["STAFF", "ADMIN"]), homeBranchId: z.coerce.number().int().positive().nullable().optional(), email: z.string().trim().toLowerCase().email().max(190).optional().or(z.literal("")), password: strongPassword.optional().or(z.literal("")) }).safeParse(asked);
+  if (!parsed.success) return json({ error: "Check the details. A password needs 8 characters with a capital letter, a small letter and a number." }, { status: 400 });
+  const { customerId, role, password } = parsed.data;
+  if (!canGrantTeamRole(session.role, role)) return json({ error: "Only the pharmacy owner can create administrator accounts." }, { status: 403 });
+  const homeBranchId = role === "STAFF" ? parsed.data.homeBranchId ?? null : null;
+  const db = getDb();
+  if (role === "STAFF") {
+    const [branch] = homeBranchId ? await db.select({ id: branches.id }).from(branches).where(and(eq(branches.id, homeBranchId), eq(branches.isActive, true))).limit(1) : [];
+    if (!branch) return json({ error: "Assign this staff account to an active shop." }, { status: 400 });
+  }
+  const passwordHash = password ? await hash(password, 12) : null;
+  try {
+    return await db.transaction(async (tx) => {
+      const [person] = await tx.select({ firstName: users.firstName, lastName: users.lastName, email: users.email, phone: users.phone, role: users.role, isActive: users.isActive }).from(users).where(and(eq(users.id, customerId), isNull(users.deletedAt))).limit(1).for("update");
+      if (!person) return json({ error: "Customer not found." }, { status: 404 });
+      if (person.role !== "CUSTOMER") return json({ error: "This person already has a staff account." }, { status: 409 });
+      if (!person.isActive) return json({ error: "This customer's account is suspended." }, { status: 409 });
+      // Added by the shop with only a phone number: there is no email to sign in with and nobody knows the password.
+      const needsSignIn = isPlaceholderEmail(person.email);
+      if (needsSignIn && (!parsed.data.email || isPlaceholderEmail(parsed.data.email) || !passwordHash)) return json({ error: "This customer has never signed in. Enter their email address and a temporary password." }, { status: 400 });
+      const email = needsSignIn ? parsed.data.email! : person.email;
+      await tx.update(users).set({ role, homeBranchId, email, ...(passwordHash ? { passwordHash, forcePasswordChange: true } : {}) }).where(eq(users.id, customerId));
+      await tx.delete(staffPermissions).where(eq(staffPermissions.userId, customerId));
+      if (role === "STAFF") await tx.insert(staffPermissions).values(DEFAULT_STAFF_PERMISSIONS.map((permission) => ({ userId: customerId, permission, grantedBy: session.userId })));
+      await tx.update(authSessions).set({ revokedAt: new Date() }).where(and(eq(authSessions.userId, customerId), isNull(authSessions.revokedAt)));
+      await tx.insert(activityLogs).values({ actorId: session.userId, action: "CUSTOMER_MADE_STAFF", entityType: "USER", entityId: String(customerId), metadata: { actorRole: session.role, targetRole: role, homeBranchId, passwordSet: Boolean(passwordHash), emailAdded: needsSignIn } });
+      return json({ id: customerId, firstName: person.firstName, lastName: person.lastName, email, phone: person.phone }, { status: 201 });
+    });
+  } catch (error) {
+    console.error("Making a customer staff failed", error);
+    return json({ error: "This could not be saved. The email address may belong to another account." }, { status: 409 });
+  }
+}
+
 export async function handleStaff(request: Request, id?: number) {
   const auth = await requireSession(request, [...admins]);
   if ("response" in auth) return auth.response;
   const db = getDb();
   if (request.method === "GET" && !id) return json({ staff: await db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName, email: users.email, phone: users.phone, role: users.role, homeBranchId: users.homeBranchId, isActive: users.isActive, twoFactorEnabled: users.twoFactorEnabled }).from(users).where(and(ne(users.role, "CUSTOMER"), isNull(users.deletedAt))).orderBy(desc(users.createdAt)) });
   if (request.method === "POST" && !id) {
-    const parsed = z.object({ firstName: z.string().trim().min(2).max(100), lastName: z.string().trim().min(2).max(100), email: z.string().trim().email(), phone: z.string().trim().max(30).optional().default(""), role: z.enum(["STAFF", "ADMIN"]), homeBranchId: z.coerce.number().int().positive().nullable().optional(), password: z.string().min(8).regex(/[a-z]/).regex(/[A-Z]/).regex(/[0-9]/) }).safeParse(await body(request));
+    const asked = await body(request) as { customerId?: unknown } | null;
+    if (asked?.customerId !== undefined) return makeCustomerStaff(auth.session, asked);
+    const parsed = z.object({ firstName: z.string().trim().min(2).max(100), lastName: z.string().trim().min(2).max(100), email: z.string().trim().email(), phone: z.string().trim().max(30).optional().default(""), role: z.enum(["STAFF", "ADMIN"]), homeBranchId: z.coerce.number().int().positive().nullable().optional(), password: strongPassword }).safeParse(asked);
     if (!parsed.success) return json({ error: "Enter valid staff details and a strong password." }, { status: 400 });
     if (!canGrantTeamRole(auth.session.role, parsed.data.role)) return json({ error: "Only the pharmacy owner can create administrator accounts." }, { status: 403 });
     if (parsed.data.role === "STAFF") {

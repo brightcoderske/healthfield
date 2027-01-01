@@ -1,16 +1,20 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
-import { KeyRound, Plus, Search, ShieldCheck, Trash2, UserRound, X } from "lucide-react";
+import { KeyRound, Plus, Search, ShieldCheck, Trash2, UserPlus, UserRound, X } from "lucide-react";
+import "./staff-source.css";
 import { DEFAULT_STAFF_PERMISSIONS, STAFF_PERMISSION_GROUPS, STAFF_PERMISSION_VALUES, type StaffPermission } from "@/lib/staff-permissions";
 
 type Store = { id:number; name:string };
+type Customer = { id:number; firstName:string; lastName:string; email:string|null; phone:string|null };
 type Staff = { id:number; firstName:string; lastName:string; email:string; phone:string|null; role:"STAFF"|"ADMIN"|"SUPER_ADMIN"; homeBranchId:number|null; isActive:boolean; twoFactorEnabled:boolean; permissions:StaffPermission[] };
 
 export function StaffManager({ initialStaff, stores, canManageAdmins }: { initialStaff:Staff[]; stores:Store[]; canManageAdmins:boolean }) {
   const [rows,setRows]=useState(initialStaff);
   const [query,setQuery]=useState("");
   const [editing,setEditing]=useState<Staff|"new"|null>(null);
+  const [fromCustomer,setFromCustomer]=useState(false);
+  const [customer,setCustomer]=useState<Customer|null>(null);
   const [selectedRole,setSelectedRole]=useState<"STAFF"|"ADMIN">("STAFF");
   const [saving,setSaving]=useState<number|"new"|null>(null);
   const [error,setError]=useState("");
@@ -24,7 +28,7 @@ export function StaffManager({ initialStaff, stores, canManageAdmins }: { initia
 
   function openEditor(staff:Staff|"new"){
     setSelectedRole(staff==="new"||staff.role!=="ADMIN"?"STAFF":"ADMIN");
-    setEditing(staff);setConfirmDelete(false);setError("");setNotice("");
+    setEditing(staff);setFromCustomer(false);setCustomer(null);setConfirmDelete(false);setError("");setNotice("");
   }
   function openPermissions(staff:Staff){setPermissionsEditing(staff);setPermissionDraft(staff.permissions);setError("");setNotice("")}
   function togglePermission(permission:StaffPermission){setPermissionDraft((current)=>current.includes(permission)?current.filter((item)=>item!==permission):[...current,permission])}
@@ -43,8 +47,23 @@ export function StaffManager({ initialStaff, stores, canManageAdmins }: { initia
     finally{setPermissionSaving(false)}
   }
 
+  async function promote(form:FormData){
+    if(!customer||saving)return;
+    const role=String(form.get("role")) as Staff["role"],homeBranchId=form.get("homeBranchId")?Number(form.get("homeBranchId")):null;
+    setSaving("new");setError("");setNotice("");
+    try{
+      const response=await fetch("/api/staff",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({customerId:customer.id,role,homeBranchId,email:String(form.get("email")||""),password:String(form.get("password")||"")})}),data=await response.json().catch(()=>({}));
+      if(!response.ok){setError(data.error||"This customer could not be made staff.");return}
+      setRows((items)=>[{id:data.id,firstName:data.firstName,lastName:data.lastName,email:data.email,phone:data.phone,role,homeBranchId:role==="STAFF"?homeBranchId:null,isActive:true,twoFactorEnabled:false,permissions:role==="STAFF"?[...DEFAULT_STAFF_PERMISSIONS]:[]},...items]);
+      setNotice(`${data.firstName} ${data.lastName} is now ${role==="STAFF"?"staff. Use Roles to choose what they may do.":"an administrator."} They sign in again with ${data.email}.`);
+      setEditing(null);
+    }catch{setError("This customer could not be made staff. Check the connection and try again.")}
+    finally{setSaving(null)}
+  }
+
   async function save(event:FormEvent<HTMLFormElement>){
     event.preventDefault();if(!editing)return;
+    if(editing==="new"&&fromCustomer){await promote(new FormData(event.currentTarget));return}
     const form=new FormData(event.currentTarget);
     const payload={firstName:String(form.get("firstName")),lastName:String(form.get("lastName")),email:String(form.get("email")),phone:String(form.get("phone")||""),role:String(form.get("role")),homeBranchId:form.get("homeBranchId")?Number(form.get("homeBranchId")):null,password:String(form.get("password")||"")||undefined,isActive:form.get("isActive")==="on"};
     const isNew=editing==="new",id=isNew?"new":editing.id;setSaving(id);setError("");setNotice("");
@@ -78,10 +97,17 @@ export function StaffManager({ initialStaff, stores, canManageAdmins }: { initia
 
     {editing?<div className="product-modal" onClick={()=>setEditing(null)}><form onSubmit={save} onClick={(event)=>event.stopPropagation()}>
       <header><h2>{editing==="new"?"Add staff":"Edit staff"}</h2><button type="button" onClick={()=>setEditing(null)} aria-label="Close editor"><X/></button></header>
-      <div className="product-form-grid"><label>First name<input name="firstName" defaultValue={current?.firstName||""} required/></label><label>Last name<input name="lastName" defaultValue={current?.lastName||""} required/></label><label>Email<input type="email" name="email" defaultValue={current?.email||""} readOnly={editing!=="new"} required/></label><label>Phone<input name="phone" defaultValue={current?.phone||""}/></label><label>Role<select name="role" value={selectedRole} onChange={(event)=>setSelectedRole(event.target.value as "STAFF"|"ADMIN")}><option value="STAFF">Staff</option>{canManageAdmins?<option value="ADMIN">Administrator</option>:null}</select></label><label>Assigned store<select name="homeBranchId" defaultValue={current?.homeBranchId||""} required={selectedRole==="STAFF"} disabled={selectedRole==="ADMIN"}><option value="">{selectedRole==="STAFF"?"Select assigned shop":"Not assigned"}</option>{stores.map((store)=><option value={store.id} key={store.id}>{store.name}</option>)}</select></label><label className="full">{editing==="new"?"Temporary password":"New password (leave blank to keep)"}<input type="password" name="password" minLength={8} required={editing==="new"}/></label><label className="check-label"><input type="checkbox" name="isActive" defaultChecked={current?.isActive??true}/> Active account</label></div>
+      {editing==="new"?<div className="staff-source" role="group" aria-label="Who is joining"><button type="button" aria-pressed={!fromCustomer} onClick={()=>{setFromCustomer(false);setError("")}}><Plus/> New person</button><button type="button" aria-pressed={fromCustomer} onClick={()=>{setFromCustomer(true);setError("")}}><UserPlus/> Existing customer</button></div>:null}
+      {editing==="new"&&fromCustomer?<div className="product-form-grid">
+        {customer?<div className="full staff-chosen"><UserRound/><span><strong>{customer.firstName} {customer.lastName}</strong><small>{[customer.phone,customer.email].filter(Boolean).join(" · ")}</small></span><button type="button" onClick={()=>{setCustomer(null);setError("")}}>Change</button></div>:<FindCustomer choose={(found)=>{setCustomer(found);setError("")}}/>}
+        {customer?<><label>Role<select name="role" value={selectedRole} onChange={(event)=>setSelectedRole(event.target.value as "STAFF"|"ADMIN")}><option value="STAFF">Staff</option>{canManageAdmins?<option value="ADMIN">Administrator</option>:null}</select></label><label>Assigned store<select name="homeBranchId" defaultValue="" required={selectedRole==="STAFF"} disabled={selectedRole==="ADMIN"}><option value="">{selectedRole==="STAFF"?"Select assigned shop":"Not assigned"}</option>{stores.map((store)=><option value={store.id} key={store.id}>{store.name}</option>)}</select></label>
+          {customer.email?null:<label className="full">Email to sign in with<input type="email" name="email" required autoComplete="off"/></label>}
+          <label className="full">{customer.email?"Temporary password (leave blank: they keep their own)":"Temporary password"}<input type="password" name="password" minLength={8} required={!customer.email} autoComplete="new-password"/></label>
+          <p className="full staff-source-note">Their past orders stay on record. While they are staff they sign in to the staff area, not to the customer account page.</p></>:null}
+      </div>:<div className="product-form-grid"><label>First name<input name="firstName" defaultValue={current?.firstName||""} required/></label><label>Last name<input name="lastName" defaultValue={current?.lastName||""} required/></label><label>Email<input type="email" name="email" defaultValue={current?.email||""} readOnly={editing!=="new"} required/></label><label>Phone<input name="phone" defaultValue={current?.phone||""}/></label><label>Role<select name="role" value={selectedRole} onChange={(event)=>setSelectedRole(event.target.value as "STAFF"|"ADMIN")}><option value="STAFF">Staff</option>{canManageAdmins?<option value="ADMIN">Administrator</option>:null}</select></label><label>Assigned store<select name="homeBranchId" defaultValue={current?.homeBranchId||""} required={selectedRole==="STAFF"} disabled={selectedRole==="ADMIN"}><option value="">{selectedRole==="STAFF"?"Select assigned shop":"Not assigned"}</option>{stores.map((store)=><option value={store.id} key={store.id}>{store.name}</option>)}</select></label><label className="full">{editing==="new"?"Temporary password":"New password (leave blank to keep)"}<input type="password" name="password" minLength={8} required={editing==="new"}/></label><label className="check-label"><input type="checkbox" name="isActive" defaultChecked={current?.isActive??true}/> Active account</label></div>}
       {current&&confirmDelete?<div className="staff-delete-warning"><strong>Delete {current.firstName}&apos;s staff account?</strong><p>Login access will end immediately. Historical order and audit records will remain intact.</p><button type="button" onClick={remove} disabled={saving!==null}><Trash2/> Permanently disable account</button></div>:null}
       {error?<div className="auth-error">{error}</div>:null}
-      <footer>{current&&(current.role==="STAFF"||(canManageAdmins&&current.role==="ADMIN"))?<button className="staff-delete-trigger" type="button" onClick={()=>setConfirmDelete((value)=>!value)}><Trash2/> Delete account</button>:null}<button type="button" onClick={()=>setEditing(null)}>Cancel</button><button disabled={saving!==null}>{saving?"Saving…":"Save staff"}</button></footer>
+      <footer>{current&&(current.role==="STAFF"||(canManageAdmins&&current.role==="ADMIN"))?<button className="staff-delete-trigger" type="button" onClick={()=>setConfirmDelete((value)=>!value)}><Trash2/> Delete account</button>:null}<button type="button" onClick={()=>setEditing(null)}>Cancel</button><button disabled={saving!==null||(editing==="new"&&fromCustomer&&!customer)}>{saving?"Saving…":editing==="new"&&fromCustomer?"Make staff":"Save staff"}</button></footer>
     </form></div>:null}
 
     {permissionsEditing?<div className="staff-permissions-modal" onClick={()=>!permissionSaving&&setPermissionsEditing(null)}><section role="dialog" aria-modal="true" aria-labelledby="staff-permissions-title" onClick={(event)=>event.stopPropagation()}>
@@ -92,4 +118,23 @@ export function StaffManager({ initialStaff, stores, canManageAdmins }: { initia
       <footer><button type="button" onClick={()=>setPermissionDraft([...STAFF_PERMISSION_VALUES])}>Select all</button><button type="button" onClick={()=>setPermissionDraft([])}>Clear all</button><span/><button type="button" onClick={()=>setPermissionsEditing(null)}>Cancel</button><button type="button" className="primary" disabled={permissionSaving} onClick={savePermissions}>{permissionSaving?"Saving roles…":"Save roles"}</button></footer>
     </section></div>:null}
   </main>;
+}
+
+function FindCustomer({ choose }: { choose:(customer:Customer)=>void }) {
+  const [text,setText]=useState("");
+  const [found,setFound]=useState<Customer[]|null>(null);
+  const [busy,setBusy]=useState(false);
+  const [problem,setProblem]=useState("");
+  async function find(){
+    if(busy)return;setBusy(true);setProblem("");
+    const response=await fetch("/api/staff/customers",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({q:text.trim()})}).catch(()=>null),data=await response?.json().catch(()=>null);
+    if(response?.ok&&data)setFound(data.customers);else setProblem(data?.error||"Customers could not be searched. Check the connection and try again.");
+    setBusy(false);
+  }
+  return <div className="full staff-find">
+    <label>Find the customer<input value={text} onChange={(event)=>setText(event.target.value)} onKeyDown={(event)=>{if(event.key==="Enter"){event.preventDefault();void find()}}} placeholder="Name, phone number or email" autoComplete="off" autoFocus/></label>
+    <button type="button" onClick={()=>void find()} disabled={busy}><Search/> {busy?"Searching…":"Find"}</button>
+    {problem?<p role="alert">{problem}</p>:null}
+    {found?found.length?<ul>{found.map((row)=><li key={row.id}><button type="button" onClick={()=>choose(row)}><strong>{row.firstName} {row.lastName}</strong><small>{[row.phone,row.email||"No email yet"].filter(Boolean).join(" · ")}</small></button></li>)}</ul>:<p role="status">No customer account matches.</p>:null}
+  </div>;
 }

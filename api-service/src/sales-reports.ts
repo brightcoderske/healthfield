@@ -125,7 +125,7 @@ export async function handleSalesReport(request: Request) {
   const profit = canSeeProfit(auth.session.role, auth.session.permissions);
   const [period, methods, shops, products, expenses, extra, branches] = await Promise.all([
     stepFigures(range, group), paymentMethods(range), byShop(range),
-    rows<{ product: string; units: string; sales: string }>(`select i.product_name product, sum(i.quantity) units, sum(i.line_total) sales from order_items i join orders o on o.id = i.order_id where ${SOLD} and ${SALE_DATE} >= ? and ${SALE_DATE} < ?${shop("o.suggested_branch_id", range)} group by i.product_name order by sales desc limit 10`, [range.from, range.to]),
+    rows<{ product: string; units: string; sales: string }>(`select i.product_name product, sum(i.quantity) units, sum(i.line_total) sales from order_items i join orders o on o.id = i.order_id where ${SOLD} and ${SALE_DATE} >= ? and ${SALE_DATE} < ?${shop("o.suggested_branch_id", range)} group by i.product_name order by sales desc limit 2000`, [range.from, range.to]),
     rows<{ category: string; amount: string }>(`select e.category, sum(e.amount) amount from pos_expenses e where e.incurred_at >= ? and e.incurred_at < ?${shop("e.branch_id", range)} group by e.category order by amount desc limit 10`, [range.from, range.to]),
     rows<{ till: string | null; website: string | null; discount: string | null; vat: string | null; delivery: string | null }>(`select sum(if(${AT_TILL}, o.total, 0)) till, sum(if(${AT_TILL}, 0, o.total)) website, sum(o.discount) discount, sum(o.vat) vat, sum(o.delivery_fee) delivery from orders o where ${SOLD} and ${SALE_DATE} >= ? and ${SALE_DATE} < ?${shop("o.suggested_branch_id", range)}`, [range.from, range.to]),
     shopList(auth.session),

@@ -28,7 +28,7 @@ import { handlePosOfflineSale, handlePosOfflineSetAside } from "./pos-offline-sa
 import { handlePosSale } from "./pos-sale";
 import { finalizeExpiredPaymentCancellations, handleC2bConfirmation, handleC2bRegistration, handleC2bVerification, handleIncomingPaymentMatch, handleIncomingPaymentsDelete, handleManualPayment, handlePaymentCancel, handlePaymentReconcile, handlePaymentRetry, handlePaymentReview, handlePaymentStatus, handlePosIncomingPaymentConfirm, handlePullTransactionsNotification, handlePullTransactionsRecovery, handleStkNotification, handleTransactionStatusResult, handleTransactionStatusTimeout, reconcilePendingStkPayments, recoverMissedMpesaPayments } from "./payment-handlers";
 import {
-  handleAuth, handleBlogs, handleCampaigns, handleChats, handleCustomerOrderReceived, handleCustomers, handleInventory, handleOffers, handleOrders, handlePrescriptionCheckout, handlePrescriptionSelection, handlePrescriptions, handlePromotionalBanners, handlePromotionalImage, handleStaffPermissions, handleTaxonomy,
+  handleAuth, handleBlogs, handleCampaigns, handleChats, handleCustomerOrderReceived, handleCustomers, handleInventory, handleOffers, handleOrders, handlePrescriptionCheckout, handlePrescriptionSelection, handlePrescriptions, handlePromotionalBanners, handlePromotionalImage, handleStaffCandidates, handleStaffPermissions, handleTaxonomy,
   handleProductImage, handleProducts, handleProductsBulk, handleProductVariants, handleReviews, handleSettings, handleStaff, handleStores, handleWalkInSales, serveProductImage,
 } from "./mutations";
 
@@ -192,6 +192,8 @@ async function route(request: Request, ip: string): Promise<Response> {
   const posExpense = url.pathname.match(/^\/v1\/pos\/expenses\/(\d+)$/);
   if (posExpense) return responseOf(handlePosExpenses(request, Number(posExpense[1])));
   if (url.pathname === "/v1/pos/stock-receipts") return responseOf(handlePosStockReceipts(request));
+  const posStockReceiptMatch = url.pathname.match(/^\/v1\/pos\/stock-receipts\/(\d+)$/);
+  if (posStockReceiptMatch) return responseOf(handlePosStockReceipts(request, Number(posStockReceiptMatch[1])));
   const posStockReceiptImage = url.pathname.match(/^\/v1\/pos\/stock-receipts\/(\d+)\/image$/);
   if (posStockReceiptImage) return responseOf(handlePosStockReceipts(request, Number(posStockReceiptImage[1]), true));
   if (url.pathname === "/v1/pos/offline-sales") return responseOf(handlePosOfflineSale(request));
@@ -265,6 +267,7 @@ async function route(request: Request, ip: string): Promise<Response> {
   const inventoryMatch = url.pathname.match(/^\/v1\/inventory\/(\d+)$/);
   if (inventoryMatch) return responseOf(handleInventory(request, Number(inventoryMatch[1])));
   if (url.pathname === "/v1/customers") return responseOf(handleCustomers(request));
+  if (url.pathname === "/v1/staff/customers") return responseOf(handleStaffCandidates(request));
   if (url.pathname === "/v1/staff") return responseOf(handleStaff(request));
   const staffPermissionsMatch = url.pathname.match(/^\/v1\/staff\/(\d+)\/permissions$/);
   if (staffPermissionsMatch) return responseOf(handleStaffPermissions(request, Number(staffPermissionsMatch[1])));

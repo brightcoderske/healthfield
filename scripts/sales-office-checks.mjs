@@ -34,9 +34,8 @@ export async function officeChecks({ q, one, page, press, type, sees, until, got
   await check("the day's sales show live in the till, with the session still open", async () => {
     await signIn("amina@example.test"); await goto("/staff/sales"); await sees("Open your cashier session"); await openTill();
     session = await one("SELECT * FROM pos_sessions WHERE status = 'OPEN'");
-    await until("the customer sheet", () => page(() => { const chip = [...document.querySelectorAll("button")].find((item) => item.innerText.includes("Walk-in customer")); chip?.click(); return Boolean(chip); }));
-    await type('form[class*="sheet"] input[placeholder="Walk-in customer"]', "Wanjiku Test"); await type('form[class*="sheet"] input[type="tel"]', "0712 345 678"); await press("Done");
-    await sell([PANADOL, PANADOL, PANADOL]); await sees("Sale complete"); await press("New sale");
+    assert.match(session.session_number, new RegExp(`^POS-AMINA-${today.replaceAll("-", "")}-[0-9A-F]{5}$`), "named after the cashier and the day");
+    await sell([PANADOL, PANADOL, PANADOL], { customer: ["Wanjiku Test", "0712 345 678"] }); await sees("Sale complete"); await press("New sale");
     await sell([VITAMIN]); await sees("Sale complete"); await press("New sale");
     first = (await one("SELECT id FROM orders ORDER BY id LIMIT 1")).id;
     await press("Today, live"); await sees("Sold so far today"); await sees(`KES ${(3 * panadol + vitamin).toLocaleString("en-KE")}`); await sleep(300); await picture("office-live");
@@ -44,7 +43,22 @@ export async function officeChecks({ q, one, page, press, type, sees, until, got
     assert.equal(live.total.sales, 3 * panadol + vitamin); assert.equal(live.total.orders, 2);
     assert.equal(live.total.grossProfit, 3 * (panadol - 80), "goods without a buying price are left out");
     assert.equal(live.sessions.length, 1); assert.equal(live.sessions[0].sales, live.total.sales);
+    // A sale in the list opens, and the way back leads to the list.
+    await press(`Open sale ${(await one("SELECT order_number AS n FROM orders WHERE id = ?", [first])).n}`); await sees("Wanjiku Test"); await sees(PANADOL); await sleep(200); await picture("office-sale-opened");
+    await press("All sales"); await sees("Sold so far today");
     await press("Close", DRAWER);
+  });
+
+  await check("paying: customer and method are in the payment window, which can fill the screen", async () => {
+    const saleSide = () => page(() => document.querySelector('[class*="sale"] [class*="cart"]').closest("aside,section").innerText);
+    assert.ok(!/Walk-in customer|Add details|M-PESA prompt/.test(await saleSide()), "the current sale has only the sale");
+    await until("a product", () => page((name) => { const tile = [...document.querySelectorAll('[aria-label="Products"] button')].find((item) => item.querySelector("strong")?.innerText === name); tile?.click(); return Boolean(tile); }, PANADOL));
+    await sleep(200); await picture("office-current-sale");
+    await press("Pay Now"); await sleep(200); await picture("office-pay");
+    const width = () => page(() => Math.round(document.querySelector('form[class*="sheet"]').getBoundingClientRect().width));
+    const small = await width(); await press("Make this window fill the screen"); const big = await width(); assert.ok(small < 600 && big > 1300, `${small} then ${big}`);
+    await picture("office-pay-big"); await press("Make this window compact"); assert.equal(await width(), small);
+    await press("Close", "form"); await press("Clear"); await sees("Start a new sale");
   });
 
   await check("goods brought back: money out of the drawer, the original sale untouched, never twice", async () => {
@@ -86,7 +100,7 @@ export async function officeChecks({ q, one, page, press, type, sees, until, got
     await page(() => document.querySelector('[class*="pastCash"] input').click());
     await sleep(200); for (const name of [PANADOL, PANADOL]) await until("the product", () => page((name) => { const tile = [...document.querySelectorAll('[aria-label="Products"] button')].find((item) => item.querySelector("strong")?.innerText === name); tile?.click(); return Boolean(tile); }, name));
     await sleep(200); await picture("office-past-sale");
-    await press("Cash"); await press("Pay Now"); await press("Exact"); await press("Record past sale"); await sees("Past sale recorded"); await press("New sale");
+    await press("Pay Now"); await press("Cash", "form"); await press("Exact"); await press("Record past sale"); await sees("Past sale recorded"); await press("New sale");
     await sees("Sold on (Kenya time)"); await press("End past sales"); await sees("Current sale");
     const past = await one("SELECT o.*, DATE_FORMAT(CONVERT_TZ(o.transacted_at, @@session.time_zone, '+03:00'), '%Y-%m-%d %H:%i') AS sold, p.reason, p.cash_session_id, p.cash_amount, TIMESTAMPDIFF(SECOND, p.entered_at, NOW()) AS age FROM pos_backdated_sales p JOIN orders o ON o.id = p.order_id");
     assert.equal(past.sold, `${yesterday} 10:30`); assert.ok(past.age < 60); assert.equal(past.reason, "Power cut"); assert.equal(past.pos_session_id, null); assert.equal(past.payment_status, "PAID");
@@ -155,6 +169,62 @@ export async function officeChecks({ q, one, page, press, type, sees, until, got
     const counted = await one("SELECT expected_cash, cash_difference FROM pos_sessions WHERE id = ?", [open[0].id]); assert.equal(Number(counted.expected_cash), 1000 + 5 * panadol - 50); assert.equal(Number(counted.cash_difference), 0);
   });
 
+  await check("stock is listed by invoice, opens with its picture, and can be entered for an earlier day", async () => {
+    const product2 = product[VITAMIN], png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    await signIn("amina@example.test"); await goto("/staff/sales"); await sees("Open your cashier session"); await openTill();
+    const open = (await one("SELECT id FROM pos_sessions WHERE status = 'OPEN' ORDER BY id DESC LIMIT 1")).id, before = (await stock(product2)).available;
+    const receive = (fields, picture) => page(async (fields, picture) => {
+      const form = new FormData(); for (const [name, value] of Object.entries(fields)) form.set(name, value);
+      if (picture) form.set("receiptImage", new File([Uint8Array.from(atob(picture), (c) => c.charCodeAt(0))], "invoice.png", { type: "image/png" }));
+      const answer = await fetch("/api/pos/stock-receipts", { method: "POST", body: form }); return { status: answer.status, body: await answer.json() };
+    }, fields, picture ?? null);
+    const goods = (price) => JSON.stringify([{ productId: product2, quantity: 5, buyingPrice: price, batchNumber: "B1", expiryDate: "2029-05-31" }, { productId: product[PANADOL], quantity: 2, buyingPrice: 70, batchNumber: "", expiryDate: null }]);
+    const now = await receive({ sessionId: open, supplierName: "Dawa  Supplies", supplierPhone: "0700111222", supplierInvoice: "INV-9", items: goods(600) }, png); assert.equal(now.status, 201, JSON.stringify(now));
+    for (const day of [kenya(1), "2020-01-01", "nonsense"]) assert.equal((await receive({ sessionId: open, receivedOn: day, supplierName: "X", items: goods(1) })).status, 400, day);
+    // Typed in by hand, for yesterday, from the same supplier: the contact comes by itself.
+    await press("Receive stock"); await sees("Expiry date"); await press("Refresh products"); await until("suppliers", () => page(() => document.querySelectorAll("#pos-suppliers option").length > 0));
+    await type('input[list="pos-suppliers"]', "dawa supplies "); await until("the contact", () => page(() => document.querySelector(`[class*="drawer"] input[type="tel"]`).value === "0700111222"));
+    await type(`${DRAWER} input[type="date"]:not([aria-label])`, yesterday); await sees("Recorded on this earlier day");
+    await page((id) => { const field = document.querySelector('select[aria-label="Product 1"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(field, String(id)); field.dispatchEvent(new Event("change", { bubbles: true })); }, product2);
+    await type('input[aria-label="Quantity 1"]', "3"); await type('input[aria-label="Buying price 1"]', "500"); await sleep(200); await picture("office-receive-stock");
+    await page(() => document.querySelector('input[list="pos-suppliers"]').form.requestSubmit()); await sees("Stock is updated");
+    assert.equal((await stock(product2)).available, before + 8);
+    assert.equal(Number((await one("SELECT cost_price AS c FROM products WHERE id = ?", [product2])).c), 600, "an older delivery does not replace the newer price");
+    const late = await one("SELECT DATE_FORMAT(CONVERT_TZ(received_at, @@session.time_zone, '+03:00'), '%Y-%m-%d') AS d, TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age FROM pos_stock_receipts ORDER BY id DESC LIMIT 1"); assert.equal(late.d, yesterday); assert.ok(late.age < 60, "the day it was entered is kept");
+    await press("Close", DRAWER); await press("Reports"); await press("Cashiers, stock and sessions"); await sees("Stock received, by invoice"); await sees("INV-9");
+    const rows = await page(() => [...document.querySelectorAll('[class*="invoices"] tbody tr')].map((row) => row.innerText)); assert.equal(rows.length, 2, "one row for each invoice"); assert.ok(rows[0].includes("INV-9"), "the latest received first");
+    await sleep(200); await picture("office-invoices");
+    await page(() => document.querySelector('[class*="invoices"] tbody tr button').click()); await sees("Supplier contact"); await sees("0700111222"); await sees("31 May 2029");
+    await until("the picture", () => page(() => document.querySelector('[class*="invoicePaper"] img')?.naturalWidth > 0)); await sleep(200); await picture("office-invoice");
+    await press("All invoices"); await sees("Stock received, by invoice"); await press("Close", DRAWER);
+    await q("UPDATE pos_sessions SET status = 'CLOSED', closed_at = NOW() WHERE id = ?", [open]);
+  });
+
+  await check("the best-selling list opens to every product sold", async () => {
+    const order = (await one("SELECT id FROM orders WHERE payment_status = 'PAID' ORDER BY id DESC LIMIT 1")).id;
+    const columns = (await q("SHOW COLUMNS FROM order_items")).map(({ Field }) => Field).filter((name) => name !== "id" && name !== "product_id");
+    for (let n = 1; n <= 12; n++) await q(`INSERT INTO order_items (${columns.join(", ")}) SELECT ${columns.map((name) => name === "product_name" ? "?" : name).join(", ")} FROM order_items WHERE order_id = ? ORDER BY id LIMIT 1`, [`Made-up product ${n}`, order]);
+    const sold = (await report(today, today)).products.length; assert.ok(sold > 10, `${sold} products`);
+    await goto("/staff/reports?tab=reports"); await sees("Best-selling products"); await choose("Period", "today"); await press(`See all ${sold}`); await sees(`All ${sold} products sold`); await sleep(200); await picture("office-see-all");
+  });
+
+  await check("a customer becomes staff with their own account; only administrators can do it", async () => {
+    const hash = (await one("SELECT password_hash AS h FROM users WHERE id = ?", [people.brian])).h;
+    const customer = async (email, first, phone) => (await q("INSERT INTO users (email, password_hash, role, first_name, last_name, phone, is_active, email_verified_at) VALUES (?, ?, 'CUSTOMER', ?, 'Buyer', ?, 1, NOW())", [email, hash, first, phone])).insertId;
+    const carol = await customer("carol@example.test", "Carol", "0711222333"), dan = await customer("dan@example.test", "Dan", "0711222444");
+    await signIn("amina@example.test"); assert.ok([401, 403].includes((await api("/api/staff/customers", { q: "carol" })).status)); assert.ok([401, 403].includes((await api("/api/staff", { customerId: carol, role: "STAFF", homeBranchId: 1 })).status));
+    await signIn("carol@example.test"); assert.ok([401, 403].includes((await api("/api/staff", { customerId: carol, role: "STAFF", homeBranchId: 1 })).status), "not by themselves");
+    await signIn("owner@example.test"); assert.equal((await api("/api/staff", { customerId: dan, role: "ADMIN" })).status, 403, "only the owner makes administrators");
+    assert.equal((await api("/api/staff", { customerId: dan, role: "STAFF" })).status, 400, "a shop is needed");
+    await goto("/admin/staff"); await press("Add staff"); await press("Existing customer"); await type(".staff-find input", "0711 222 333"); await press("Find");
+    await until("Carol", () => page(() => { const found = [...document.querySelectorAll(".staff-find li button")]; found[0]?.click(); return found.length === 1; }));
+    await sees("carol@example.test"); await choose("Assigned store", "1"); await sleep(200); await picture("office-make-staff"); await press("Make staff"); await sees("Carol Buyer is now staff");
+    const person = await one("SELECT role, home_branch_id AS shop, password_hash AS h FROM users WHERE id = ?", [carol]); assert.deepEqual(person, { role: "STAFF", shop: 1, h: hash });
+    assert.equal((await one("SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id = ? AND revoked_at IS NULL", [carol])).n, 0, "signed out everywhere");
+    assert.equal((await api("/api/staff", { customerId: carol, role: "STAFF", homeBranchId: 1 })).status, 409, "not twice");
+    await signIn("carol@example.test"); await goto("/staff"); await until("the staff area", () => page(() => location.pathname.startsWith("/staff")));
+  });
+
   await check("every new feature is refused without its permission, and only the owner hands out profit", async () => {
     await signIn("brian@example.test");
     for (const [path, body] of [["/api/reports/live"], [`/api/reports/sales?from=${today}&to=${today}`], [`/api/pos/reports?from=${today}&to=${today}`], ["/api/sales", { q: "" }], [`/api/sales/${first}`], ["/api/customers/history", { q: "wanjiku" }], ["/api/pos/backdated-sales", {}]]) assert.equal((await api(path, body)).status, 403, path);
@@ -168,6 +238,8 @@ export async function officeChecks({ q, one, page, press, type, sees, until, got
     assert.equal((await good("/api/reports/live")).total.grossProfit, null, "administrators do not see profit");
     const give = (permissions) => api(`/api/staff/${people.brian}/permissions`, { permissions }, "PATCH");
     assert.equal((await give(["POS_USE", "PROFIT_VIEW"])).status, 403); assert.equal((await give(["POS_USE", "SALES_LIVE_VIEW"])).status, 200);
-    await signIn("brian@example.test"); assert.equal((await api("/api/reports/live")).status, 200); assert.equal((await api("/api/customers/history", { q: "wanjiku" })).status, 403);
+    await signIn("brian@example.test"); assert.equal((await api("/api/reports/live")).status, 200);
+    const seen = await good(`/api/sales/${first}`); assert.equal(seen.phone, ""); assert.equal(seen.mayReturn, false); assert.equal(seen.mayReverse, false);
+    const invoice = (await one("SELECT id FROM pos_stock_receipts ORDER BY id LIMIT 1")).id; for (const end of ["", "/image"]) assert.equal((await api(`/api/pos/stock-receipts/${invoice}${end}`)).status, 404, "another person's invoice"); assert.equal((await api("/api/customers/history", { q: "wanjiku" })).status, 403);
   });
 }

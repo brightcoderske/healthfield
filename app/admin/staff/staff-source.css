@@ -1,0 +1,15 @@
+.staff-source{padding:14px 18px 0;display:flex;gap:8px}
+.staff-source button,.staff-find>button,.staff-chosen button{min-height:42px;padding:0 14px;display:inline-flex;align-items:center;gap:7px;border:1px solid #cfc5d3;border-radius:8px;background:#fff;color:#70227e;font-size:14px;font-weight:700}
+.staff-source button[aria-pressed=true]{border-color:#70227e;background:#70227e;color:#fff}
+.staff-source svg,.staff-find svg{width:17px}
+.staff-find{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
+.staff-find ul,.staff-find p{grid-column:1/-1;margin:0;padding:0;list-style:none}
+.staff-find ul{max-height:260px;overflow-y:auto;display:grid;gap:6px}
+.staff-find li button{width:100%;padding:10px 12px;display:block;border:1px solid #e0d8e3;border-radius:8px;background:#fff;color:inherit;text-align:left}
+.staff-find li button:hover{border-color:#70227e;background:#faf5fb}
+.staff-find small,.staff-chosen small{display:block;margin-top:2px;color:#5d5363;font-size:13px}
+.staff-find strong,.staff-chosen strong{font-size:15px}
+.staff-find,.staff-chosen,.staff-source-note{grid-column:1/-1}
+.staff-chosen{padding:12px;display:flex;align-items:center;gap:10px;border:1px solid #d3b6d7;border-radius:9px;background:#faf3fb}
+.staff-chosen span{margin-right:auto}
+.staff-source-note{margin:0;color:#5d5363;font-size:13.5px;line-height:1.5}

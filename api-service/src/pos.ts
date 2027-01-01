@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { and, asc, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   activityLogs, branches, branchInventory, categories, orderItems, orders, paymentTransactions,
   posExpenses, posHeldSales, posSessions, posStockReceiptItems, posStockReceipts, posSuppliers,
   posTills, productBatches, products, saleReturnItems, saleReturns, siteSettings, users,
 } from "../../db/schema";
-import { expectedSessionCash, nairobiDateTime, sessionCashDifference } from "../../lib/pos";
+import { expectedSessionCash, nairobiDateTime, sessionCashDifference, stockReceivedAt, tillSessionName } from "../../lib/pos";
 import { summariseProfit } from "../../lib/profit";
 import { getDb } from "./db";
 import { sendEmail } from "./email";
@@ -30,11 +30,6 @@ type PosAuth = Awaited<ReturnType<typeof requireTeamPermission>>;
 
 function isAuthResponse(auth: PosAuth): auth is Extract<PosAuth, { response: Response }> {
   return "response" in auth;
-}
-
-function sessionNumber(branchCode: string) {
-  const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()).replaceAll("-", "");
-  return `PS-${branchCode}-${stamp}-${randomUUID().replaceAll("-", "").slice(0, 8).toUpperCase()}`;
 }
 
 function receiptNumber(branchCode: string) {
@@ -69,7 +64,7 @@ export async function posWorkspaceState(request: Request) {
       .where(and(eq(posSessions.userId, auth.session.userId), eq(posSessions.status, "OPEN"))).orderBy(desc(posSessions.openedAt), desc(posSessions.id)),
     db.select({ posCashEnabled: siteSettings.posCashEnabled, posMpesaEnabled: siteSettings.posMpesaEnabled, posManualEnabled: siteSettings.posManualEnabled, mpesaTillNumber: siteSettings.mpesaTillNumber, mpesaAccountName: siteSettings.mpesaAccountName, vatEnabled: siteSettings.vatEnabled, vatRate: siteSettings.vatRate, pharmacyName: siteSettings.pharmacyName, phone: siteSettings.phone, address: siteSettings.address, licenceNumber: siteSettings.licenceNumber, taxNumber: siteSettings.taxNumber }).from(siteSettings).limit(1),
     db.select({ id: users.id, firstName: users.firstName, lastName: users.lastName, role: users.role, branchId: users.homeBranchId }).from(users).where(and(inArray(users.role, ["STAFF", "ADMIN", "SUPER_ADMIN"]), eq(users.isActive, true))).orderBy(asc(users.firstName), asc(users.lastName)),
-    db.select({ id: posSuppliers.id, name: posSuppliers.name, phone: posSuppliers.phone, lastReceivedAtUnix: sql<number | null>`unix_timestamp(${posSuppliers.lastReceivedAt})` }).from(posSuppliers).orderBy(asc(posSuppliers.name)),
+    db.select({ id: posSuppliers.id, name: posSuppliers.name, phone: sql<string | null>`coalesce(nullif(trim(${posSuppliers.phone}), ''), (select r.supplier_phone from pos_stock_receipts r where r.supplier_id = pos_suppliers.id and trim(r.supplier_phone) <> '' order by r.received_at desc limit 1))`, lastReceivedAtUnix: sql<number | null>`unix_timestamp(${posSuppliers.lastReceivedAt})` }).from(posSuppliers).orderBy(asc(posSuppliers.name)),
     db.select({ id: categories.id, parentId: categories.parentId, name: categories.name }).from(categories).orderBy(asc(categories.displayOrder), asc(categories.name)),
   ]);
   // Each computer remembers which of the cashier's open tills it is; without that, the newest.
@@ -145,7 +140,7 @@ export async function handlePosSessions(request: Request, sessionId?: number, ac
         if (open.length && !sessionHasPermission(auth.session, "POS_MULTI_TILL")) throw new Error(open.some((entry) => entry.userId === auth.session.userId) ? "You already have an open POS session." : "This till is already open in another session.");
         const [branch] = await tx.select({ code: branches.code }).from(branches).where(and(eq(branches.id, parsed.data.branchId), eq(branches.isActive, true))).limit(1);
         if (!branch) throw new Error("Choose an active branch.");
-        const number = sessionNumber(branch.code);
+        const number = tillSessionName(auth.session.firstName, new Date(), randomUUID());
         const [row] = await tx.insert(posSessions).values({ sessionNumber: number, userId: auth.session.userId, branchId: parsed.data.branchId, tillId: parsed.data.tillId, openingFloat: parsed.data.openingFloat.toFixed(2), openingCash: parsed.data.openingCash.toFixed(2) });
         await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "POS_SESSION_OPENED", entityType: "pos_session", entityId: String(row.insertId), metadata: { sessionNumber: number, ...(open.length ? { openedBeside: open.map((entry) => entry.id) } : {}), branchId: parsed.data.branchId, tillId: parsed.data.tillId, openingFloat: parsed.data.openingFloat, openingCash: parsed.data.openingCash } });
         return { id: row.insertId, sessionNumber: number };
@@ -255,15 +250,32 @@ export async function handlePosStockReceipts(request: Request, receiptId?: numbe
   const auth = await requireTeamPermission(request, "POS_USE");
   if (isAuthResponse(auth)) return auth.response;
   const db = getDb();
-  if (receiptId && image && request.method === "GET") {
-    const [receipt] = await db.select({ path: posStockReceipts.receiptImagePath, sessionUserId: posSessions.userId }).from(posStockReceipts).innerJoin(posSessions, eq(posSessions.id, posStockReceipts.sessionId)).where(eq(posStockReceipts.id, receiptId)).limit(1);
-    if (!receipt?.path || (auth.session.role === "STAFF" && receipt.sessionUserId !== auth.session.userId)) return json({ error: "Receipt image not found." }, { status: 404 });
+  if (receiptId && request.method === "GET") {
+    const [receipt] = await db.select({
+      id: posStockReceipts.id, number: posStockReceipts.receiptNumber, supplier: posStockReceipts.supplierName, phone: posStockReceipts.supplierPhone, invoice: posStockReceipts.supplierInvoice, path: posStockReceipts.receiptImagePath, total: posStockReceipts.totalCost,
+      branchId: posStockReceipts.branchId, branch: branches.name, userId: posStockReceipts.receivedBy, first: users.firstName, last: users.lastName, session: posSessions.sessionNumber,
+      received: sql<number>`unix_timestamp(${posStockReceipts.receivedAt})`, entered: sql<number>`unix_timestamp(${posStockReceipts.createdAt})`,
+    }).from(posStockReceipts).innerJoin(posSessions, eq(posSessions.id, posStockReceipts.sessionId)).innerJoin(branches, eq(branches.id, posStockReceipts.branchId)).innerJoin(users, eq(users.id, posStockReceipts.receivedBy)).where(eq(posStockReceipts.id, receiptId)).limit(1);
+    // Staff see what they received themselves; with the reports permission, all of their shop.
+    const mayOpen = receipt && (auth.session.role !== "STAFF" || receipt.userId === auth.session.userId || (receipt.branchId === auth.session.homeBranchId && sessionHasPermission(auth.session, "SALES_REPORTS_VIEW")));
+    if (!mayOpen) return json({ error: "Invoice not found." }, { status: 404 });
+    if (!image) {
+      const items = await db.select({ id: posStockReceiptItems.id, product: products.name, packSize: products.packSize, quantity: posStockReceiptItems.quantity, buyingPrice: posStockReceiptItems.buyingPrice, lineTotal: posStockReceiptItems.lineTotal, batchNumber: posStockReceiptItems.batchNumber, expiryDate: posStockReceiptItems.expiryDate }).from(posStockReceiptItems).innerJoin(products, eq(products.id, posStockReceiptItems.productId)).where(eq(posStockReceiptItems.receiptId, receiptId)).orderBy(asc(posStockReceiptItems.id));
+      const late = Number(receipt.entered) - Number(receipt.received) > 3600;
+      return json({
+        id: receipt.id, number: receipt.number, supplier: receipt.supplier, phone: receipt.phone, invoice: receipt.invoice, branch: receipt.branch, receivedBy: `${receipt.first} ${receipt.last}`.trim(), session: receipt.session, total: Number(receipt.total),
+        receivedAt: new Date(Number(receipt.received) * 1000).toISOString(), enteredAt: late ? new Date(Number(receipt.entered) * 1000).toISOString() : null,
+        picture: receipt.path ? (path.extname(receipt.path).toLowerCase() === ".pdf" ? "pdf" : "image") : null,
+        items: items.map((item) => ({ ...item, buyingPrice: Number(item.buyingPrice), lineTotal: Number(item.lineTotal) })),
+      });
+    }
+    if (!receipt.path) return json({ error: "Receipt image not found." }, { status: 404 });
     try {
       const filePath = path.join(storageRoot(), "pos-receipts", path.basename(receipt.path));
       const bytes = await readFile(filePath);
       const extension = path.extname(filePath).toLowerCase();
       const type = extension === ".pdf" ? "application/pdf" : extension === ".png" ? "image/png" : extension === ".webp" ? "image/webp" : "image/jpeg";
-      return new Response(bytes, { headers: { "Content-Type": type, "Cache-Control": "private, max-age=300", "Content-Disposition": `inline; filename="${safeFilename(path.basename(filePath))}"` } });
+      return new Response(bytes, { headers: { "Content-Type": type, "Cache-Control": "private, no-store", "Content-Disposition": `inline; filename="${safeFilename(path.basename(filePath))}"` } });
     } catch { return json({ error: "Receipt file is unavailable." }, { status: 404 }); }
   }
   if (request.method !== "POST") return json({ error: "Method not allowed." }, { status: 405 });
@@ -272,10 +284,14 @@ export async function handlePosStockReceipts(request: Request, receiptId?: numbe
   let rawItems: unknown = null;
   try { rawItems = JSON.parse(String(form.get("items") || "[]")); } catch { /* validated below */ }
   const parsed = z.object({
-    sessionId: z.coerce.number().int().positive(), supplierName: z.string().trim().min(2).max(200), supplierPhone: z.string().trim().max(30).optional(), supplierInvoice: z.string().trim().max(120).optional(),
+    sessionId: z.coerce.number().int().positive(), supplierName: z.string().trim().min(2).max(200), supplierPhone: z.string().trim().max(30).optional(), supplierInvoice: z.string().trim().max(120).optional(), receivedOn: z.string().max(10).optional(),
     items: z.array(z.object({ productId: z.coerce.number().int().positive(), quantity: z.coerce.number().int().min(1).max(1_000_000), buyingPrice: moneySchema.refine((value) => value > 0), batchNumber: z.string().trim().max(120).optional(), expiryDate: expirySchema })).min(1).max(250),
-  }).safeParse({ sessionId: form.get("sessionId"), supplierName: form.get("supplierName"), supplierPhone: form.get("supplierPhone") || undefined, supplierInvoice: form.get("supplierInvoice") || undefined, items: rawItems });
+  }).safeParse({ sessionId: form.get("sessionId"), supplierName: form.get("supplierName"), supplierPhone: form.get("supplierPhone") || undefined, supplierInvoice: form.get("supplierInvoice") || undefined, receivedOn: form.get("receivedOn") || undefined, items: rawItems });
   if (!parsed.success || new Set(parsed.success ? parsed.data.items.map((item) => item.productId) : []).size !== (parsed.success ? parsed.data.items.length : 0)) return json({ error: "Enter the supplier and at least one unique product with quantity and buying price." }, { status: 400 });
+  const receivedAt = stockReceivedAt(parsed.data.receivedOn);
+  if (!receivedAt) return json({ error: "Choose the day the stock was received. It cannot be in the future or more than two years ago." }, { status: 400 });
+  // The database keeps whole seconds and rounds up; without this a delivery could come out newer than itself.
+  receivedAt.setMilliseconds(0);
   const session = await actorOpenSession(parsed.data.sessionId, auth.session.userId);
   if (!session) return json({ error: "Stock can only be received into your open session." }, { status: 409 });
   const file = form.get("receiptImage");
@@ -298,22 +314,25 @@ export async function handlePosStockReceipts(request: Request, receiptId?: numbe
       const supplierKey = supplierName.toLocaleLowerCase("en");
       const supplierPhone = parsed.data.supplierPhone?.trim() || null;
       const totalCost = parsed.data.items.reduce((sum, item) => sum + item.buyingPrice * item.quantity, 0);
+      const latest = sql`greatest(coalesce(${posSuppliers.lastReceivedAt}, ${receivedAt}), ${receivedAt})`;
       const supplierUpdate = supplierPhone
-        ? { name: supplierName, phone: supplierPhone, lastReceivedAt: new Date() }
-        : { name: supplierName, lastReceivedAt: new Date() };
-      await tx.insert(posSuppliers).values({ name: supplierName, nameKey: supplierKey, phone: supplierPhone, createdBy: auth.session.userId, lastReceivedAt: new Date() }).onDuplicateKeyUpdate({ set: supplierUpdate });
+        ? { name: supplierName, phone: supplierPhone, lastReceivedAt: latest }
+        : { name: supplierName, lastReceivedAt: latest };
+      await tx.insert(posSuppliers).values({ name: supplierName, nameKey: supplierKey, phone: supplierPhone, createdBy: auth.session.userId, lastReceivedAt: receivedAt }).onDuplicateKeyUpdate({ set: supplierUpdate });
       const [supplier] = await tx.select({ id: posSuppliers.id, phone: posSuppliers.phone }).from(posSuppliers).where(eq(posSuppliers.nameKey, supplierKey)).limit(1);
       if (!supplier) throw new Error("The supplier could not be registered.");
-      const [created] = await tx.insert(posStockReceipts).values({ receiptNumber: number, sessionId: session.id, branchId: session.branchId, receivedBy: auth.session.userId, supplierId: supplier.id, supplierName, supplierPhone: supplierPhone || supplier.phone || null, supplierInvoice: parsed.data.supplierInvoice || null, receiptImagePath: storedName, totalCost: totalCost.toFixed(2) });
+      const [created] = await tx.insert(posStockReceipts).values({ receiptNumber: number, sessionId: session.id, branchId: session.branchId, receivedBy: auth.session.userId, supplierId: supplier.id, supplierName, supplierPhone: supplierPhone || supplier.phone || null, supplierInvoice: parsed.data.supplierInvoice || null, receiptImagePath: storedName, totalCost: totalCost.toFixed(2), receivedAt });
       for (const item of parsed.data.items) {
         const [line] = await tx.insert(posStockReceiptItems).values({ receiptId: created.insertId, productId: item.productId, quantity: item.quantity, buyingPrice: item.buyingPrice.toFixed(2), lineTotal: (item.buyingPrice * item.quantity).toFixed(2), batchNumber: item.batchNumber || null, expiryDate: item.expiryDate || null });
         await tx.insert(productBatches).values({ branchId: session.branchId, productId: item.productId, stockReceiptItemId: line.insertId, batchNumber: item.batchNumber || null, expiryDate: item.expiryDate || null, quantityReceived: item.quantity, quantityRemaining: item.quantity, unitCost: item.buyingPrice.toFixed(2) });
         const [stock] = await tx.select().from(branchInventory).where(and(eq(branchInventory.branchId, session.branchId), eq(branchInventory.productId, item.productId))).limit(1).for("update");
         if (stock) await tx.update(branchInventory).set({ quantityAvailable: stock.quantityAvailable + item.quantity, updatedBy: auth.session.userId }).where(eq(branchInventory.id, stock.id));
         else await tx.insert(branchInventory).values({ branchId: session.branchId, productId: item.productId, quantityAvailable: item.quantity, quantityReserved: 0, reorderLevel: 5, updatedBy: auth.session.userId });
-        await tx.update(products).set({ costPrice: item.buyingPrice.toFixed(2), costPriceEstimated: false }).where(eq(products.id, item.productId));
+        // An older delivery typed in late does not replace the price paid since.
+        const [newer] = await tx.select({ id: posStockReceipts.id }).from(posStockReceiptItems).innerJoin(posStockReceipts, eq(posStockReceipts.id, posStockReceiptItems.receiptId)).where(and(eq(posStockReceiptItems.productId, item.productId), gt(posStockReceipts.receivedAt, receivedAt))).limit(1);
+        if (!newer) await tx.update(products).set({ costPrice: item.buyingPrice.toFixed(2), costPriceEstimated: false }).where(eq(products.id, item.productId));
       }
-      await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "POS_STOCK_RECEIVED", entityType: "pos_stock_receipt", entityId: String(created.insertId), metadata: { sessionId: session.id, branchId: session.branchId, supplier: supplierName, supplierId: supplier.id, itemCount: parsed.data.items.length, totalCost } });
+      await tx.insert(activityLogs).values({ actorId: auth.session.userId, action: "POS_STOCK_RECEIVED", entityType: "pos_stock_receipt", entityId: String(created.insertId), metadata: { sessionId: session.id, branchId: session.branchId, supplier: supplierName, supplierId: supplier.id, itemCount: parsed.data.items.length, totalCost, receivedAt: receivedAt.toISOString() } });
       return { id: created.insertId, receiptNumber: number, totalCost };
     });
     return json({ ok: true, ...result }, { status: 201 });
@@ -440,12 +459,12 @@ export async function handlePosReports(request: Request) {
     if (matchingOrders.length) conditions.push(inArray(orders.id, matchingOrders.map((row) => row.orderId)));
     else conditions.push(sql`false`);
   }
-  const [saleRows, lineRows, paymentRows, sessionRows, stockReceived, expiring, lowStock] = await Promise.all([
+  const [saleRows, lineRows, paymentRows, sessionRows, invoices, expiring, lowStock] = await Promise.all([
     db.select({ id: orders.id, total: orders.total, discount: orders.discount, date: sql<string>`date_format(convert_tz(${orders.transactedAt}, '+00:00', '+03:00'), '%Y-%m-%d')`, cashierId: orders.cashierId, cashierFirst: users.firstName, cashierLast: users.lastName, branchId: orders.suggestedBranchId, branchName: branches.name }).from(orders).leftJoin(users, eq(users.id, orders.cashierId)).leftJoin(branches, eq(branches.id, orders.suggestedBranchId)).where(and(...conditions)),
     db.select({ productId: orderItems.productId, productName: orderItems.productName, quantity: orderItems.quantity, lineTotal: orderItems.lineTotal, unitCost: orderItems.unitCost, productCost: products.costPrice }).from(orderItems).innerJoin(orders, eq(orders.id, orderItems.orderId)).leftJoin(products, eq(products.id, orderItems.productId)).where(and(...conditions, ...(productId > 0 ? [eq(orderItems.productId, productId)] : []))),
     db.select({ method: paymentTransactions.method, status: paymentTransactions.status, amount: paymentTransactions.amount }).from(paymentTransactions).innerJoin(orders, eq(orders.id, paymentTransactions.orderId)).where(and(...conditions, inArray(paymentTransactions.status, ["PAID", "REFUNDED"]))),
     db.select({ sessionNumber: posSessions.sessionNumber, branchId: posSessions.branchId, branchName: branches.name, cashierId: posSessions.userId, cashierFirst: users.firstName, cashierLast: users.lastName, openedAt: posSessions.openedAt, closedAt: posSessions.closedAt, sales: sql<number>`coalesce(sum(${orders.total}),0)`, expectedCash: posSessions.expectedCash, actualCash: posSessions.actualCash, cashDifference: posSessions.cashDifference }).from(posSessions).innerJoin(branches, eq(branches.id, posSessions.branchId)).innerJoin(users, eq(users.id, posSessions.userId)).leftJoin(orders, and(eq(orders.posSessionId, posSessions.id), eq(orders.paymentStatus, "PAID"))).where(and(gte(posSessions.openedAt, from), lte(posSessions.openedAt, to), ...(auth.session.role === "STAFF" ? [eq(posSessions.branchId, auth.session.homeBranchId!)] : branchId > 0 ? [eq(posSessions.branchId, branchId)] : []), ...(cashierId > 0 ? [eq(posSessions.userId, cashierId)] : []))).groupBy(posSessions.id).orderBy(desc(posSessions.openedAt)),
-    db.select({ receiptNumber: posStockReceipts.receiptNumber, supplier: posStockReceipts.supplierName, branch: branches.name, product: products.name, quantity: posStockReceiptItems.quantity, buyingPrice: posStockReceiptItems.buyingPrice, batchNumber: posStockReceiptItems.batchNumber, expiryDate: posStockReceiptItems.expiryDate, receivedAt: posStockReceipts.receivedAt }).from(posStockReceiptItems).innerJoin(posStockReceipts, eq(posStockReceipts.id, posStockReceiptItems.receiptId)).innerJoin(products, eq(products.id, posStockReceiptItems.productId)).innerJoin(branches, eq(branches.id, posStockReceipts.branchId)).where(and(gte(posStockReceipts.receivedAt, from), lte(posStockReceipts.receivedAt, to), ...(auth.session.role === "STAFF" ? [eq(posStockReceipts.branchId, auth.session.homeBranchId!)] : branchId > 0 ? [eq(posStockReceipts.branchId, branchId)] : []), ...(productId > 0 ? [eq(posStockReceiptItems.productId, productId)] : []))).orderBy(desc(posStockReceipts.receivedAt)),
+    db.select({ id: posStockReceipts.id, number: posStockReceipts.receiptNumber, supplier: posStockReceipts.supplierName, invoice: posStockReceipts.supplierInvoice, branch: branches.name, total: posStockReceipts.totalCost, received: sql<number>`unix_timestamp(${posStockReceipts.receivedAt})`, products: sql<number>`(select count(*) from pos_stock_receipt_items i where i.receipt_id = ${posStockReceipts.id})`, units: sql<number>`(select coalesce(sum(i.quantity), 0) from pos_stock_receipt_items i where i.receipt_id = ${posStockReceipts.id})` }).from(posStockReceipts).innerJoin(branches, eq(branches.id, posStockReceipts.branchId)).where(and(gte(posStockReceipts.receivedAt, from), lte(posStockReceipts.receivedAt, to), ...(auth.session.role === "STAFF" ? [eq(posStockReceipts.branchId, auth.session.homeBranchId!)] : branchId > 0 ? [eq(posStockReceipts.branchId, branchId)] : []), ...(productId > 0 ? [sql`exists (select 1 from pos_stock_receipt_items i where i.receipt_id = ${posStockReceipts.id} and i.product_id = ${productId})`] : []))).orderBy(desc(posStockReceipts.receivedAt), desc(posStockReceipts.id)).limit(500),
     db.select({ product: products.name, branch: branches.name, batchNumber: productBatches.batchNumber, expiryDate: productBatches.expiryDate, quantityRemaining: productBatches.quantityRemaining }).from(productBatches).innerJoin(products, eq(products.id, productBatches.productId)).innerJoin(branches, eq(branches.id, productBatches.branchId)).where(and(sql`${productBatches.expiryDate} is not null`, gte(productBatches.expiryDate, new Date().toISOString().slice(0, 10)), lte(productBatches.expiryDate, new Date(Date.now() + 120 * 24 * 60 * 60_000).toISOString().slice(0, 10)), sql`${productBatches.quantityRemaining} > 0`, ...(auth.session.role === "STAFF" ? [eq(productBatches.branchId, auth.session.homeBranchId!)] : branchId > 0 ? [eq(productBatches.branchId, branchId)] : []), ...(productId > 0 ? [eq(productBatches.productId, productId)] : []))).orderBy(asc(productBatches.expiryDate)),
     db.select({ product: products.name, branch: branches.name, available: sql<number>`${branchInventory.quantityAvailable} - ${branchInventory.quantityReserved}`, reorderLevel: branchInventory.reorderLevel }).from(branchInventory).innerJoin(products, eq(products.id, branchInventory.productId)).innerJoin(branches, eq(branches.id, branchInventory.branchId)).where(and(sql`${branchInventory.quantityAvailable} - ${branchInventory.quantityReserved} <= ${branchInventory.reorderLevel}`, ...(auth.session.role === "STAFF" ? [eq(branchInventory.branchId, auth.session.homeBranchId!)] : branchId > 0 ? [eq(branchInventory.branchId, branchId)] : []), ...(productId > 0 ? [eq(branchInventory.productId, productId)] : []))).orderBy(asc(sql`${branchInventory.quantityAvailable} - ${branchInventory.quantityReserved}`)),
   ]);
@@ -470,8 +489,11 @@ export async function handlePosReports(request: Request) {
     dailySales: [...daily].map(([date, value]) => ({ date, ...value })).sort((a, b) => a.date.localeCompare(b.date)),
     paymentMethods: [...methods].map(([method, amount]) => ({ method, amount })).sort((a, b) => b.amount - a.amount),
     cashierPerformance: [...cashiers].map(([cashier, value]) => ({ cashier, ...value })).sort((a, b) => b.sales - a.sales),
-    bestProducts: [...productsMap].map(([product, value]) => ({ product, ...value })).sort((a, b) => b.sales - a.sales).slice(0, 20),
+    bestProducts: [...productsMap].map(([product, value]) => ({ product, ...value })).sort((a, b) => b.sales - a.sales),
     sessions: sessionRows.map((row) => ({ ...row, sales: Number(row.sales), expectedCash: row.expectedCash === null ? null : Number(row.expectedCash), actualCash: row.actualCash === null ? null : Number(row.actualCash), cashDifference: row.cashDifference === null ? null : Number(row.cashDifference) })),
-    lowStock, expiringProducts: expiring, stockReceived,
+    lowStock, expiringProducts: expiring,
+    invoices: invoices.map(({ received, ...row }) => ({ ...row, total: Number(row.total), products: Number(row.products), units: Number(row.units), receivedAt: new Date(Number(received) * 1000).toISOString() })),
+    // For a till that is still open with the page from before invoices; it asks for the new one by itself.
+    stockReceived: [],
   });
 }

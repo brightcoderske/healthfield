@@ -8,6 +8,7 @@ import { money } from "./pos-panels";
 import { checkConnection, clearNotes, correctCode, sendWaiting, setAside, tryAgain } from "./till-connection";
 import type { PosCashier } from "./types";
 import { useTill } from "./use-till";
+import { SizeButton, useBig } from "./size";
 import styles from "./pos.module.css";
 
 const sales = (count: number) => `${count} sale${count === 1 ? "" : "s"}`;
@@ -35,14 +36,15 @@ export function TillStrip({ onOpen, fixed = false }: { onOpen: () => void; fixed
 /** Every sale this computer made without internet, with what can be done about each. */
 export function TillSales({ cashier, backHref, close }: { cashier: PosCashier; backHref: string; close: () => void }) {
   const till = useTill();
+  const big = useBig();
   const refused = till.sales.filter((entry) => entry.status === "REFUSED");
   const waiting = till.sales.filter((entry) => entry.status === "WAITING");
   const checks = till.sales.filter((entry) => entry.status === "SENT" && (entry.notes?.length || entry.paid === false));
   const sent = till.sales.filter((entry) => entry.status === "SENT" && !checks.includes(entry)).reverse();
   const others = waiting.filter((entry) => entry.sale.cashierId !== cashier.id);
   const offline = !till.online || till.signedOut;
-  return <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Sales on this computer"><section className={styles.drawer}>
-    <header><h2>Sales on this computer</h2><button type="button" aria-label="Close" onClick={close}><X/></button></header>
+  return <div className={styles.overlay} role="dialog" aria-modal="true" aria-label="Sales on this computer"><section className={`${styles.drawer} ${big ? styles.big : ""}`}>
+    <header><h2>Sales on this computer</h2><SizeButton/><button type="button" aria-label="Close" onClick={close}><X/></button></header>
     <div className={styles.panelBody}>
       {!till.sales.length ? <p>No sales have been made without internet on this computer lately. When the internet drops, go on selling: the sales appear here until they have been sent.</p> : null}
       {refused.length ? <section className={styles.keptGroup}><h3>Needs your attention</h3><p>The server did not accept these sales. They stay here until they are settled.</p>{refused.map((entry) => <Refused key={entry.id} entry={entry} offline={offline}/>)}</section> : null}
